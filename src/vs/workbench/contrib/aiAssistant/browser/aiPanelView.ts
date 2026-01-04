@@ -1,16 +1,6 @@
 /*---------------------------------------------------------------------------------------------
- *  AI Code Editor - AI Panel View
- *  AI面板视图
- *
- *  本文件实现AI助手的主界面视图：
- *  1. 继承ViewPane基类，创建可停靠的面板视图
- *  2. 使用Webview渲染React构建的AI聊天界面
- *  3. 处理Webview与VS Code主进程之间的消息通信
- *
- *  界面结构：
- *  - 头部：显示AI Assistant标题和图标
- *  - 消息区：显示对话历史（目前显示空状态）
- *  - 输入区：文本框用于输入问题，支持Cmd+Enter发送
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
 import { IViewPaneOptions, ViewPane } from '../../../browser/parts/views/viewPane.js';

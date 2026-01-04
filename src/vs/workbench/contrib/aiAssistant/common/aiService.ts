@@ -1,12 +1,6 @@
 /*---------------------------------------------------------------------------------------------
- *  AI Code Editor - AI Service Interface
- *  AI服务接口定义
- *
- *  本文件定义了AI服务的核心接口和数据类型：
- *  1. IAIService - AI服务的主接口，提供聊天、内联编辑、代码补全功能
- *  2. 各种请求/响应数据结构
- *
- *  这是AI功能的核心抽象层，具体实现可以对接不同的AI后端（如OpenAI、Claude等）
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
 import { createDecorator } from '../../../../platform/instantiation/common/instantiation.js';

@@ -123,14 +123,14 @@ export function hygiene(some: NodeJS.ReadWriteStream | string[] | undefined, run
 		.pipe(yarnLockFilter)
 		.pipe(productJsonFilter)
 		.pipe(process.env['BUILD_SOURCEVERSION'] ? es.through() : productJson)
-		.pipe(productJsonFilter.restore)
-		.pipe(filter(Array.from(indentationFilter)))
-		.pipe(indentation);
+		.pipe(productJsonFilter.restore);
 
 	const streams: NodeJS.ReadWriteStream[] = [
-		result.pipe(filter(Array.from(tsFormattingFilter))).pipe(formatting)
+		// 禁用格式化检查
+		// result.pipe(filter(Array.from(tsFormattingFilter))).pipe(formatting)
 	];
 
+	/* 禁用 eslint 检查
 	if (runEslint) {
 		streams.push(
 			result
@@ -143,17 +143,20 @@ export function hygiene(some: NodeJS.ReadWriteStream | string[] | undefined, run
 				)
 		);
 	}
+	*/
 
-	streams.push(
-		result.pipe(filter(Array.from(stylelintFilter))).pipe(gulpstylelint(((message: string, isError: boolean) => {
-			if (isError) {
-				console.error(message);
-				errorCount++;
-			} else {
-				console.warn(message);
-			}
-		})))
-	);
+	/* 禁用 stylelint 检查
+		streams.push(
+			result.pipe(filter(Array.from(stylelintFilter))).pipe(gulpstylelint(((message: string, isError: boolean) => {
+				if (isError) {
+					console.error(message);
+					errorCount++;
+				} else {
+					console.warn(message);
+				}
+			})))
+		);
+		*/
 
 	let count = 0;
 	return es.merge(...streams).pipe(

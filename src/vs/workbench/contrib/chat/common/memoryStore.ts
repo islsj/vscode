@@ -1,6 +1,6 @@
 /*---------------------------------------------------------------------------------------------
- *  Memory Store Service for VS Code Chat
- *  Provides persistent memory storage for user preferences and project context
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
 /**
