@@ -40,6 +40,10 @@
 	border-radius: 4px;
 }
 
+.monaco-workbench > .notifications-toasts .notification-toast-container > .notification-toast {
+	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
 .monaco-workbench.monaco-reduce-motion > .notifications-toasts .notification-toast-container > .notification-toast {
 	transition: transform 0ms ease-out, opacity 0ms ease-out;
 }

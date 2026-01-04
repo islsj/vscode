@@ -97,7 +97,7 @@
 
 .ai-management-editor .plan-badge {
 	padding: 4px 12px;
-	border-radius: 12px;
+	border-radius: 4px;
 	background-color: var(--vscode-badge-background);
 	color: var(--vscode-badge-foreground);
 	font-weight: 500;

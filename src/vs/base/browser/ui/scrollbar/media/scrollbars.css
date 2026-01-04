@@ -61,16 +61,21 @@
 
 .monaco-scrollable-element > .scrollbar {
 	background: var(--vscode-scrollbar-background);
+	border-radius: 4px;
 }
 
 .monaco-scrollable-element > .scrollbar > .slider {
 	background: var(--vscode-scrollbarSlider-background);
+	border-radius: 4px;
+	transition: background 0.15s ease;
 }
 
 .monaco-scrollable-element > .scrollbar > .slider:hover {
 	background: var(--vscode-scrollbarSlider-hoverBackground);
+	border-radius: 4px;
 }
 
 .monaco-scrollable-element > .scrollbar > .slider.active {
 	background: var(--vscode-scrollbarSlider-activeBackground);
+	border-radius: 4px;
 }

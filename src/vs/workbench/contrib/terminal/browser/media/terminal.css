@@ -508,7 +508,7 @@
 	cursor: pointer;
 }
 .monaco-workbench .terminal .terminal-command-decoration:not(.default):hover::before {
-	border-radius: 5px;
+	border-radius: 4px;
 	background-color: var(--vscode-toolbar-hoverBackground);
 }
 .monaco-workbench .terminal .terminal-command-decoration {

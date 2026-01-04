@@ -5,7 +5,7 @@
 
 .monaco-count-badge {
 	padding: 3px 5px;
-	border-radius: 11px;
+	border-radius: 4px;
 	font-size: 11px;
 	min-width: 18px;
 	min-height: 18px;
@@ -18,7 +18,7 @@
 
 .monaco-count-badge.long {
 	padding: 2px 3px;
-	border-radius: 2px;
+	border-radius: 4px;
 	min-height: auto;
 	line-height: normal;
 }

@@ -3,11 +3,16 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 终端字符串模块
+ *
+ * 本文件定义了终端模块共享的本地化字符串
+ * 包括终端操作、命令和UI标签的文本
+ */
+
 import { localize, localize2 } from '../../../../nls.js';
 
-/**
- * An object holding strings shared by multiple parts of the terminal
- */
+/** 终端共享字符串对象 */
 export const terminalStrings = {
 	terminal: localize('terminal', "Terminal"),
 	new: localize('terminal.new', "New Terminal"),

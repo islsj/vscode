@@ -1449,20 +1449,7 @@ registerAction2(class CustomizeLayoutAction extends Action2 {
 			title: localize2('customizeLayout', "Customize Layout..."),
 			f1: true,
 			icon: configureLayoutIcon,
-			menu: [
-				{
-					id: MenuId.LayoutControlMenuSubmenu,
-					group: 'z_end',
-				},
-				{
-					id: MenuId.LayoutControlMenu,
-					when: ContextKeyExpr.and(
-						IsAuxiliaryWindowContext.toNegated(),
-						ContextKeyExpr.equals('config.workbench.layoutControl.type', 'both')
-					),
-					group: '1_layout'
-				}
-			]
+			menu: []
 		});
 	}
 

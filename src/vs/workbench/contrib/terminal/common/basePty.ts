@@ -3,6 +3,17 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 基础PTY模块
+ *
+ * 本文件定义了终端PTY（伪终端）的基类：
+ * - BasePty - 基础PTY抽象类
+ * - 处理进程数据、事件和属性
+ * - 支持重放和命令恢复
+ *
+ * PTY负责与本地终端进程建立和维护连接
+ */
+
 import { Emitter } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { mark } from '../../../../base/common/performance.js';
@@ -12,8 +23,8 @@ import type { IPtyHostProcessReplayEvent, ISerializedCommandDetectionCapability 
 import { ProcessPropertyType, type IProcessDataEvent, type IProcessProperty, type IProcessPropertyMap, type IProcessReadyEvent, type ITerminalChildProcess } from '../../../../platform/terminal/common/terminal.js';
 
 /**
- * Responsible for establishing and maintaining a connection with an existing terminal process
- * created on the local pty host.
+ * 基础PTY抽象类
+ * 负责与本地PTY主机上创建的终端进程建立和维护连接
  */
 export abstract class BasePty extends Disposable implements Partial<ITerminalChildProcess> {
 	protected readonly _properties: IProcessPropertyMap = {

@@ -385,8 +385,8 @@ export class ExtHostNotebookController implements ExtHostNotebookShape {
 				size: stat.size,
 				readonly: Boolean((stat.permissions ?? 0) & files.FilePermission.Readonly) || !this._extHostFileSystem.value.isWritableFileSystem(uri.scheme),
 				locked: Boolean((stat.permissions ?? 0) & files.FilePermission.Locked),
-				executable: Boolean((stat.permissions ?? 0) & files.FilePermission.Executable),
-				etag: files.etag({ mtime: stat.mtime, size: stat.size })
+				etag: files.etag({ mtime: stat.mtime, size: stat.size }),
+				children: undefined
 			};
 
 			this.trace(`exit saveNotebook(versionId: ${versionId}, ${uri.toString()})`);

@@ -6,8 +6,18 @@
 .monaco-select-box-dropdown-container {
 	display: none;
 	box-sizing: border-box;
-	border-radius: 5px;
-	box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+	border-radius: 4px;
+	box-shadow: 0 4px 16px var(--vscode-widget-shadow);
+	animation: dropdownSlideIn 0.15s ease;
+}
+
+@keyframes dropdownSlideIn {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
 }
 
 .monaco-select-box-dropdown-container > .select-box-details-pane > .select-box-description-markdown * {

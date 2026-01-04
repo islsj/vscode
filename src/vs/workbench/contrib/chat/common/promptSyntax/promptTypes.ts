@@ -3,38 +3,37 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 提示类型模块
+ *
+ * 本文件定义了提示文件的类型和语言标识：
+ * - PromptsType - 提示类型枚举
+ * - 语言ID常量
+ * - 类型转换函数
+ */
+
 import { LanguageSelector } from '../../../../../editor/common/languageSelector.js';
 
-/**
- * Documentation link for the reusable prompts feature.
- */
+/** 可重用提示功能文档链接 */
 export const PROMPT_DOCUMENTATION_URL = 'https://aka.ms/vscode-ghcp-prompt-snippets';
+/** 自定义指令文档链接 */
 export const INSTRUCTIONS_DOCUMENTATION_URL = 'https://aka.ms/vscode-ghcp-custom-instructions';
+/** 自定义代理文档链接 */
 export const AGENT_DOCUMENTATION_URL = 'https://aka.ms/vscode-ghcp-custom-chat-modes'; // todo
 
-/**
- * Language ID for the reusable prompt syntax.
- */
+/** 可重用提示语法的语言ID */
 export const PROMPT_LANGUAGE_ID = 'prompt';
 
-/**
- * Language ID for instructions syntax.
- */
+/** 指令语法的语言ID */
 export const INSTRUCTIONS_LANGUAGE_ID = 'instructions';
 
-/**
- * Language ID for agent syntax.
- */
+/** 代理语法的语言ID */
 export const AGENT_LANGUAGE_ID = 'chatagent';
 
-/**
- * Prompt and instructions files language selector.
- */
+/** 提示和指令文件的语言选择器 */
 export const ALL_PROMPTS_LANGUAGE_SELECTOR: LanguageSelector = [PROMPT_LANGUAGE_ID, INSTRUCTIONS_LANGUAGE_ID, AGENT_LANGUAGE_ID];
 
-/**
- * The language id for for a prompts type.
- */
+/** 根据提示类型获取语言ID */
 export function getLanguageIdForPromptsType(type: PromptsType): string {
 	switch (type) {
 		case PromptsType.prompt:
@@ -48,6 +47,7 @@ export function getLanguageIdForPromptsType(type: PromptsType): string {
 	}
 }
 
+/** 根据语言ID获取提示类型 */
 export function getPromptsTypeForLanguageId(languageId: string): PromptsType | undefined {
 	switch (languageId) {
 		case PROMPT_LANGUAGE_ID:
@@ -63,13 +63,19 @@ export function getPromptsTypeForLanguageId(languageId: string): PromptsType | u
 
 
 /**
- * What the prompt is used for.
+ * 提示类型枚举
+ * 表示提示文件的用途
  */
 export enum PromptsType {
+	/** 指令类型 */
 	instructions = 'instructions',
+	/** 提示类型 */
 	prompt = 'prompt',
+	/** 代理类型 */
 	agent = 'agent'
 }
+
+/** 检查是否为有效的提示类型 */
 export function isValidPromptType(type: string): type is PromptsType {
 	return Object.values(PromptsType).includes(type as PromptsType);
 }

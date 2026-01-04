@@ -6,6 +6,7 @@
 import './media/chat.css';
 import './media/chatAgentHover.css';
 import './media/chatViewWelcome.css';
+import './media/chatWindsurfStyle.css';
 import * as dom from '../../../../../base/browser/dom.js';
 import { IMouseWheelEvent } from '../../../../../base/browser/mouseEvent.js';
 import { Button } from '../../../../../base/browser/ui/button/button.js';
@@ -305,7 +306,6 @@ export class ChatWidget extends Disposable implements IChatWidget {
 			this.logService.debug('ChatWidget#setViewModel: no viewModel');
 		}
 
-		this.currentRequest = undefined;
 		this._onDidChangeViewModel.fire({ previousSessionResource, currentSessionResource: this._viewModel?.sessionResource });
 	}
 
@@ -1643,7 +1643,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 				this.inputContainer = dom.$('.chat-edit-input-container');
 				rowContainer.appendChild(this.inputContainer);
 				this.createInput(this.inputContainer);
-				this.input.setChatMode(this.inputPart.currentModeObs.get().id);
+				this.input.setChatMode(this.inputPart.currentModeKind);
 			} else {
 				this.inputPart.element.classList.add('editing');
 			}
@@ -1709,7 +1709,7 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		const isInput = this.configurationService.getValue<string>('chat.editRequests') === 'input';
 
 		if (!isInput) {
-			this.inputPart.setChatMode(this.input.currentModeObs.get().id);
+			this.inputPart.setChatMode(this.input.currentModeKind);
 			const currentModel = this.input.selectedLanguageModel;
 			if (currentModel) {
 				this.inputPart.switchModel(currentModel.metadata);

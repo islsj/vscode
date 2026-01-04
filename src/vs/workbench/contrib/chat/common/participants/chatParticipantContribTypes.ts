@@ -3,38 +3,67 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 聊天参与者贡献类型模块
+ *
+ * 本文件定义了聊天参与者和命令的贡献点类型：
+ * - IRawChatCommandContribution - 原始命令贡献接口
+ * - IRawChatParticipantContribution - 原始参与者贡献接口
+ *
+ * 这些类型用于解析 package.json 中的聊天参与者贡献
+ */
+
 import { ChatModeKind, RawChatParticipantLocation } from '../constants.js';
 
+/**
+ * 原始聊天命令贡献接口
+ * 对应 package.json 中的命令贡献点
+ */
 export interface IRawChatCommandContribution {
+	/** 命令名称 */
 	name: string;
+	/** 命令描述 */
 	description: string;
+	/** 示例请求 */
 	sampleRequest?: string;
+	/** 是否粘性（保持选中状态） */
 	isSticky?: boolean;
+	/** 启用条件 */
 	when?: string;
-	disambiguation?: { category: string; categoryName?: string /** Deprecated */; description: string; examples: string[] }[];
-}
-
-export interface IRawChatParticipantContribution {
-	id: string;
-	name: string;
-	fullName: string;
-	when?: string;
-	description?: string;
-	isDefault?: boolean;
-	isSticky?: boolean;
-	sampleRequest?: string;
-	commands?: IRawChatCommandContribution[];
-	locations?: RawChatParticipantLocation[];
-	/**
-	 * Valid for default participants in 'panel' location
-	 */
-	modes?: ChatModeKind[];
+	/** 消歧义信息 */
 	disambiguation?: { category: string; categoryName?: string /** Deprecated */; description: string; examples: string[] }[];
 }
 
 /**
- * Hardcoding the previous id of the Copilot Chat provider to avoid breaking view locations, persisted data, etc.
- * DON'T use this for any new data, only for old persisted data.
- * @deprecated
+ * 原始聊天参与者贡献接口
+ * 对应 package.json 中的参与者贡献点
  */
-export const CHAT_PROVIDER_ID = 'copilot';
+export interface IRawChatParticipantContribution {
+	/** 参与者ID */
+	id: string;
+	/** 参与者名称 */
+	name: string;
+	/** 完整名称 */
+	fullName: string;
+	/** 启用条件 */
+	when?: string;
+	/** 描述 */
+	description?: string;
+	/** 是否为默认参与者 */
+	isDefault?: boolean;
+	/** 是否粘性 */
+	isSticky?: boolean;
+	/** 示例请求 */
+	sampleRequest?: string;
+	/** 命令列表 */
+	commands?: IRawChatCommandContribution[];
+	/** 支持的位置 */
+	locations?: RawChatParticipantLocation[];
+	/** 支持的模式（仅对面板位置的默认参与者有效） */
+	modes?: ChatModeKind[];
+	/** 消歧义信息 */
+	disambiguation?: { category: string; categoryName?: string /** Deprecated */; description: string; examples: string[] }[];
+}
+
+/** Claude Assistant 的聊天提供者ID */
+export const CHAT_PROVIDER_ID = 'claude';

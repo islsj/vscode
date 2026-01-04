@@ -3,16 +3,26 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 终端颜色注册模块
+ *
+ * 本文件定义了终端的颜色主题：
+ * - 终端背景/前景色
+ * - 光标颜色
+ * - 选择区域颜色
+ * - ANSI颜色
+ * - 搜索匹配颜色
+ *
+ * 这些颜色可通过主题自定义
+ */
+
 import { editorOverviewRulerBorder } from '../../../../editor/common/core/editorColorRegistry.js';
 import * as nls from '../../../../nls.js';
 
 import { registerColor, ColorIdentifier, ColorDefaults, editorFindMatch, editorFindMatchHighlight, overviewRulerFindMatchForeground, editorSelectionBackground, transparent, editorHoverHighlight } from '../../../../platform/theme/common/colorRegistry.js';
 import { EDITOR_DRAG_AND_DROP_BACKGROUND, PANEL_BORDER, TAB_ACTIVE_BORDER } from '../../../common/theme.js';
 
-/**
- * The color identifiers for the terminal's ansi colors. The index in the array corresponds to the index
- * of the color in the terminal color table.
- */
+/** 终端ANSI颜色标识符数组，索引对应终端颜色表 */
 export const ansiColorIdentifiers: ColorIdentifier[] = [];
 
 export const TERMINAL_BACKGROUND_COLOR = registerColor('terminal.background', null, nls.localize('terminal.background', 'The background color of the terminal, this allows coloring the terminal differently to the panel.'));

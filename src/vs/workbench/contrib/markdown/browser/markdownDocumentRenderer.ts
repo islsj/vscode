@@ -97,7 +97,7 @@ code {
 
 pre {
 	padding: 16px;
-	border-radius: 3px;
+	border-radius: 4px;
 	overflow: auto;
 }
 

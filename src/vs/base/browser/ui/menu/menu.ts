@@ -1020,10 +1020,23 @@ export function formatRule(c: ThemeIcon) {
 
 export function getMenuWidgetCSS(style: IMenuStyles, isForShadowDom: boolean): string {
 	let result = /* css */`
+@keyframes menuFadeIn {
+	from {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
 .monaco-menu {
 	font-size: 13px;
-	border-radius: 5px;
+	border-radius: 4px;
 	min-width: 160px;
+	animation: menuFadeIn 0.15s ease;
+	transform-origin: top center;
 }
 
 ${formatRule(Codicon.menuSelection)}

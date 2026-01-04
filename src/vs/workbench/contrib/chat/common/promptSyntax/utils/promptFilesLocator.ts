@@ -3,6 +3,17 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 提示文件定位器模块
+ *
+ * 本文件提供提示文件的定位功能：
+ * - PromptFilesLocator - 文件定位器类
+ * - 支持本地和用户数据目录的文件搜索
+ * - 文件变更事件监听
+ *
+ * 用于在工作区和用户目录中查找提示、指令和代理文件
+ */
+
 import { URI } from '../../../../../../base/common/uri.js';
 import { isAbsolute } from '../../../../../../base/common/path.js';
 import { ResourceSet } from '../../../../../../base/common/map.js';
@@ -25,9 +36,7 @@ import { DisposableStore } from '../../../../../../base/common/lifecycle.js';
 import { ILogService } from '../../../../../../platform/log/common/log.js';
 import { IPathService } from '../../../../../services/path/common/pathService.js';
 
-/**
- * Utility class to locate prompt files.
- */
+/** 提示文件定位器工具类 */
 export class PromptFilesLocator {
 
 	constructor(

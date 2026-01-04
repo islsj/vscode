@@ -3,6 +3,18 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 提示服务模块
+ *
+ * 本文件定义了提示服务的核心接口：
+ * - IPromptsService - 提示服务接口
+ * - PromptsStorage - 存储位置枚举
+ * - IPromptPath - 提示路径类型
+ * - IExternalCustomAgent - 外部自定义代理接口
+ *
+ * 负责管理和解析可重用提示、指令和代理文件
+ */
+
 import { CancellationToken } from '../../../../../../base/common/cancellation.js';
 import { Event } from '../../../../../../base/common/event.js';
 import { IDisposable } from '../../../../../../base/common/lifecycle.js';
@@ -15,19 +27,13 @@ import { PromptsType } from '../promptTypes.js';
 import { IHandOff, ParsedPromptFile } from '../promptFileParser.js';
 import { ResourceSet } from '../../../../../../base/common/map.js';
 
-/**
- * Activation event for custom agent providers.
- */
+/** 自定义代理提供者激活事件 */
 export const CUSTOM_AGENTS_PROVIDER_ACTIVATION_EVENT = 'onCustomAgentsProvider';
 
-/**
- * Options for querying custom agents.
- */
+/** 查询自定义代理的选项 */
 export interface ICustomAgentQueryOptions { }
 
-/**
- * Represents a custom agent resource from an external provider.
- */
+/** 来自外部提供者的自定义代理资源 */
 export interface IExternalCustomAgent {
 	/**
 	 * The unique identifier/name of the custom agent resource.

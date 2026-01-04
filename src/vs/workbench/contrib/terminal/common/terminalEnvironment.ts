@@ -4,7 +4,13 @@
  *--------------------------------------------------------------------------------------------*/
 
 /**
- * This module contains utility functions related to the environment, cwd and paths.
+ * 终端环境模块
+ *
+ * 本文件包含与环境变量、工作目录和路径相关的工具函数：
+ * - mergeEnvironments - 合并环境变量
+ * - addTerminalEnvironmentKeys - 添加终端环境键
+ * - getCwd - 获取工作目录
+ * - getDefaultShell - 获取默认Shell
  */
 
 import * as path from '../../../../base/common/path.js';
@@ -20,6 +26,7 @@ import { IHistoryService } from '../../../services/history/common/history.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import type { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 
+/** 合并环境变量，Windows下忽略大小写 */
 export function mergeEnvironments(parent: IProcessEnvironment, other: ITerminalEnvironment | undefined): void {
 	if (!other) {
 		return;
@@ -59,6 +66,7 @@ function _mergeEnvironmentValue(env: ITerminalEnvironment, key: string, value: s
 	}
 }
 
+/** 添加终端环境键（TERM_PROGRAM, LANG, COLORTERM等） */
 export function addTerminalEnvironmentKeys(env: IProcessEnvironment, version: string | undefined, locale: string | undefined, detectLocale: 'auto' | 'off' | 'on'): void {
 	env['TERM_PROGRAM'] = 'vscode';
 	if (version) {

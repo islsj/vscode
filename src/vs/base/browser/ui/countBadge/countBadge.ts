@@ -71,7 +71,8 @@ export class CountBadge extends Disposable {
 	}
 
 	private render() {
-		this.element.textContent = format(this.countFormat, this.count);
+		const displayCount = this.count > 999 ? '999+' : this.count;
+		this.element.textContent = format(this.countFormat, displayCount);
 
 		this.element.style.backgroundColor = this.styles.badgeBackground ?? '';
 		this.element.style.color = this.styles.badgeForeground ?? '';

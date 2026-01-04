@@ -20,8 +20,6 @@
 
 .monaco-workbench .activitybar.left.bordered::before {
 	right: 0;
-	border-right-style: solid;
-	border-right-width: 1px;
 }
 
 .monaco-workbench .activitybar.right.bordered::before {

@@ -21,7 +21,7 @@
 	position: absolute;
 	top: 10px;
 	right: 6px;
-	border-radius: 10px;
+	border-radius: 4px;
 	border: 1px solid white;
 }
 
@@ -33,7 +33,7 @@
 }
 
 .monaco-workbench.mac .part > .title > .title-actions .start-debug-action-item {
-	border-radius: 5px;
+	border-radius: 4px;
 }
 
 .monaco-workbench .part > .title > .title-actions .start-debug-action-item .codicon {
@@ -104,7 +104,7 @@
 }
 
 .debug-pane .call-stack-state-message > .label {
-	border-radius: 3px;
+	border-radius: 4px;
 	padding: 1px 2px;
 	font-size: 9px;
 }

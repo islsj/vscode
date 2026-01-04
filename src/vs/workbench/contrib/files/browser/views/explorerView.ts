@@ -806,8 +806,24 @@ export class ExplorerView extends ViewPane implements IExplorerView {
 			return;
 		}
 
-		if (!resource || !this.isBodyVisible()) {
+		if (!resource) {
 			return;
+		}
+
+		// When reveal is 'force', wait for the view to become visible
+		if (!this.isBodyVisible()) {
+			if (reveal === 'force') {
+				await new Promise<void>(resolve => {
+					const disposable = this.onDidChangeBodyVisibility(visible => {
+						if (visible) {
+							disposable.dispose();
+							resolve();
+						}
+					});
+				});
+			} else {
+				return;
+			}
 		}
 
 		// If something is refreshing the explorer, we must await it or else a selection race condition can occur
@@ -1042,6 +1058,32 @@ registerAction2(class extends Action2 {
 	run(accessor: ServicesAccessor): void {
 		const commandService = accessor.get(ICommandService);
 		commandService.executeCommand(NEW_FOLDER_COMMAND_ID);
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({
+			id: 'workbench.files.action.focusActiveFileInExplorer',
+			title: nls.localize2('focusActiveFile', "Focus Active File in Explorer"),
+			f1: false,
+			icon: Codicon.target,
+			menu: {
+				id: MenuId.ViewTitle,
+				group: 'navigation',
+				when: ContextKeyExpr.equals('view', VIEW_ID),
+				order: 25
+			}
+		});
+	}
+
+	async run(accessor: ServicesAccessor): Promise<void> {
+		const editorService = accessor.get(IEditorService);
+		const explorerService = accessor.get(IExplorerService);
+		const resource = EditorResourceAccessor.getOriginalUri(editorService.activeEditor, { supportSideBySide: SideBySideEditor.PRIMARY });
+		if (resource) {
+			await explorerService.select(resource, true);
+		}
 	}
 });
 

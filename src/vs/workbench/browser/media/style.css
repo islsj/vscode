@@ -66,11 +66,11 @@ body {
 }
 
 .monaco-workbench.border.mac {
-	border-radius: 10px;
+	border-radius: 4px;
 }
 
 .monaco-workbench.border.mac.macos-tahoe {
-	border-radius: 16px; /* macOS Tahoe increased rounded corners size */
+	border-radius: 4px; /* macOS Tahoe increased rounded corners size */
 }
 
 .monaco-workbench img {
@@ -232,11 +232,15 @@ body {
 .monaco-workbench textarea:focus,
 .monaco-workbench input[type="search"]:focus,
 .monaco-workbench input[type="checkbox"]:focus {
-	outline-width: 1px;
-	outline-style: solid;
-	outline-offset: -1px;
-	outline-color: var(--vscode-focusBorder);
+	outline: none !important;
 	opacity: 1;
+}
+
+.monaco-workbench .monaco-list[tabindex="0"]:focus,
+.monaco-workbench .monaco-list[tabindex="-1"]:focus,
+.monaco-workbench .welcome-view-content[tabindex="0"]:focus,
+.monaco-workbench .pane-header[tabindex="0"]:focus {
+	outline: none !important;
 }
 
 .monaco-workbench.hc-black .synthetic-focus input,
@@ -260,6 +264,16 @@ body {
 	border-color: transparent; /* outline is a square, but border has a radius, so we avoid this glitch when focused (https://github.com/microsoft/vscode/issues/26045) */
 }
 
+/* 全局圆角美化 */
+.monaco-workbench select {
+	border-radius: 4px;
+	transition: all 0.2s ease;
+}
+
+.monaco-workbench select:hover {
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+
 .monaco-workbench .monaco-list:not(.element-focused):not(:active):focus:before {
 	position: absolute;
 	top: 0;
@@ -269,11 +283,7 @@ body {
 	z-index: 15; /* make sure we are on top of the tree sticky scroll widget */
 	content: "";
 	pointer-events: none; /* enable click through */
-	outline: 1px solid; /* we still need to handle the empty tree or no focus item case */
-	outline-width: 1px;
-	outline-style: solid;
-	outline-offset: -1px;
-	outline-color: var(--vscode-focusBorder);
+	outline: none;
 }
 
 .monaco-workbench .monaco-list:not(:focus) .monaco-list-row.focused .monaco-highlighted-label .highlight,
@@ -319,4 +329,34 @@ body {
 .monaco-workbench .monaco-action-bar:not(.vertical) .action-item .action-label:hover:not(.disabled) {
 	outline: 1px dashed var(--vscode-toolbar-hoverOutline);
 	outline-offset: -1px;
+}
+
+/* 工具栏按钮圆角和过渡 */
+.monaco-workbench .monaco-action-bar .action-item .action-label {
+	border-radius: 4px;
+	transition: all 0.15s ease;
+}
+
+/* 列表项圆角和过渡 */
+.monaco-workbench .monaco-list-row {
+	transition: background-color 0.15s ease;
+}
+
+/* 标签页圆角 */
+/* .monaco-workbench .monaco-editor .monaco-editor-hover {
+	border-radius: 4px;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+} */
+
+/* 通知弹窗圆角和动画 */
+.monaco-workbench .notifications-toasts .notification-toast {
+	border-radius: 4px;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+	animation: fadeIn 0.2s ease;
+}
+
+/* 菜单圆角 */
+.monaco-workbench .monaco-menu .monaco-action-bar.vertical {
+	border-radius: 4px;
+	overflow: hidden;
 }

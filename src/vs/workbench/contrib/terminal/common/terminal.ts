@@ -3,6 +3,18 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 终端核心模块
+ *
+ * 本文件定义了集成终端的核心接口和类型：
+ * - ITerminalProfileResolverService - 终端配置文件解析服务
+ * - ITerminalProfileService - 终端配置文件服务
+ * - ITerminalInstance - 终端实例接口
+ * - 各种终端配置常量和枚举
+ *
+ * 这是VS Code集成终端功能的核心定义文件
+ */
+
 import { Event } from '../../../../base/common/event.js';
 import { IDisposable } from '../../../../base/common/lifecycle.js';
 import { MarshalledId } from '../../../../base/common/marshallingIds.js';
@@ -21,13 +33,18 @@ import { IExtensionPointDescriptor } from '../../../services/extensions/common/e
 import { defaultTerminalContribCommandsToSkipShell } from '../terminalContribExports.js';
 import type { SingleOrMany } from '../../../../base/common/types.js';
 
+/** 终端视图ID */
 export const TERMINAL_VIEW_ID = 'terminal';
 
+/** 终端创建命令列表 */
 export const TERMINAL_CREATION_COMMANDS = ['workbench.action.terminal.toggleTerminal', 'workbench.action.terminal.new', 'workbench.action.togglePanel', 'workbench.action.terminal.focus'];
 
+/** 终端配置节 */
 export const TERMINAL_CONFIG_SECTION = 'terminal.integrated';
 
+/** 默认字母间距 */
 export const DEFAULT_LETTER_SPACING = 0;
+/** 最小字母间距 */
 export const MINIMUM_LETTER_SPACING = -5;
 // HACK: On Linux it's common for fonts to include an underline that is rendered lower than the
 // bottom of the cell which causes it to be cut off due to `overflow:hidden` in the DOM renderer.
@@ -36,13 +53,20 @@ export const MINIMUM_LETTER_SPACING = -5;
 // - https://github.com/xtermjs/xterm.js/issues/4067
 export const DEFAULT_LINE_HEIGHT = isLinux ? 1.1 : 1;
 
+/** 最小字体粗细 */
 export const MINIMUM_FONT_WEIGHT = 1;
+/** 最大字体粗细 */
 export const MAXIMUM_FONT_WEIGHT = 1000;
+/** 默认字体粗细 */
 export const DEFAULT_FONT_WEIGHT = 'normal';
+/** 默认粗体字体粗细 */
 export const DEFAULT_BOLD_FONT_WEIGHT = 'bold';
+/** 字体粗细建议值 */
 export const SUGGESTIONS_FONT_WEIGHT = ['normal', 'bold', '100', '200', '300', '400', '500', '600', '700', '800', '900'];
 
+/** 终端配置文件解析服务装饰器 */
 export const ITerminalProfileResolverService = createDecorator<ITerminalProfileResolverService>('terminalProfileResolverService');
+/** 终端配置文件解析服务接口 */
 export interface ITerminalProfileResolverService {
 	readonly _serviceBrand: undefined;
 
@@ -70,33 +94,50 @@ export interface IRegisterContributedProfileArgs {
 	extensionIdentifier: string; id: string; title: string; options: ICreateContributedTerminalProfileOptions;
 }
 
+/** 终端配置文件服务装饰器 */
 export const ITerminalProfileService = createDecorator<ITerminalProfileService>('terminalProfileService');
+/** 终端配置文件服务接口 */
 export interface ITerminalProfileService {
 	readonly _serviceBrand: undefined;
+	/** 可用的配置文件 */
 	readonly availableProfiles: ITerminalProfile[];
+	/** 扩展贡献的配置文件 */
 	readonly contributedProfiles: IExtensionTerminalProfile[];
+	/** 配置文件就绪Promise */
 	readonly profilesReady: Promise<void>;
+	/** 获取平台键 */
 	getPlatformKey(): Promise<string>;
+	/** 刷新可用配置文件 */
 	refreshAvailableProfiles(): void;
+	/** 获取默认配置文件名 */
 	getDefaultProfileName(): string | undefined;
+	/** 获取默认配置文件 */
 	getDefaultProfile(os?: OperatingSystem): ITerminalProfile | undefined;
+	/** 可用配置文件变更事件 */
 	readonly onDidChangeAvailableProfiles: Event<ITerminalProfile[]>;
+	/** 获取贡献的默认配置文件 */
 	getContributedDefaultProfile(shellLaunchConfig: IShellLaunchConfig): Promise<IExtensionTerminalProfile | undefined>;
+	/** 注册贡献的配置文件 */
 	registerContributedProfile(args: IRegisterContributedProfileArgs): Promise<void>;
+	/** 获取贡献的配置文件提供者 */
 	getContributedProfileProvider(extensionIdentifier: string, id: string): ITerminalProfileProvider | undefined;
+	/** 注册终端配置文件提供者 */
 	registerTerminalProfileProvider(extensionIdentifier: string, id: string, profileProvider: ITerminalProfileProvider): IDisposable;
 }
 
+/** 终端配置文件提供者接口 */
 export interface ITerminalProfileProvider {
 	createContributedTerminalProfile(options: ICreateContributedTerminalProfileOptions): Promise<void>;
 }
 
+/** Shell启动配置解析选项 */
 export interface IShellLaunchConfigResolveOptions {
 	remoteAuthority: string | undefined;
 	os: OperatingSystem;
 	allowAutomationShell?: boolean;
 }
 
+/** 字体粗细类型 */
 export type FontWeight = 'normal' | 'bold' | number;
 
 export interface ITerminalProfiles {

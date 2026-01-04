@@ -35,7 +35,9 @@
 	position: absolute;
 	box-sizing: border-box;
 	overflow: hidden;
-	width: 100%;
+	width:  calc(100% - 2px) ;
+	padding-right: 4px;
+	border-radius: 4px;
 }
 
 .monaco-list.mouse-support .monaco-list-row {

@@ -12,10 +12,21 @@
 	box-sizing: border-box;
 	line-height: 1.5em;
 	white-space: var(--vscode-hover-whiteSpace, normal);
+	border-radius: 4px;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 
 .monaco-hover.fade-in {
-	animation: fadein 100ms linear;
+	animation: hoverSlideIn 0.15s ease;
+}
+
+@keyframes hoverSlideIn {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
 }
 
 .monaco-hover.hidden {
@@ -104,7 +115,7 @@
 }
 
 .monaco-hover code {
-	border-radius: 3px;
+	border-radius: 4px;
 	padding: 0 0.4em;
 }
 

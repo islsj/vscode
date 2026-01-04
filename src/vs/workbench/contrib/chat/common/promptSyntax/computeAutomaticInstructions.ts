@@ -3,6 +3,17 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 自动指令计算模块
+ *
+ * 本文件负责计算和收集自动指令：
+ * - ComputeAutomaticInstructions - 自动指令计算器类
+ * - 解析指令文件并应用模式匹配
+ * - 收集代理指令和工具引用
+ *
+ * 用于在聊天请求中自动附加相关指令
+ */
+
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { match, splitGlobAware } from '../../../../../base/common/glob.js';
 import { ResourceMap, ResourceSet } from '../../../../../base/common/map.js';
@@ -26,13 +37,21 @@ import { IPromptPath, IPromptsService } from './service/promptsService.js';
 import { OffsetRange } from '../../../../../editor/common/core/ranges/offsetRange.js';
 import { ChatConfiguration } from '../constants.js';
 
+/** 指令收集事件类型 */
 export type InstructionsCollectionEvent = {
+	/** 应用中的指令数量 */
 	applyingInstructionsCount: number;
+	/** 引用的指令数量 */
 	referencedInstructionsCount: number;
+	/** 代理指令数量 */
 	agentInstructionsCount: number;
+	/** 列出的指令数量 */
 	listedInstructionsCount: number;
+	/** 总指令数量 */
 	totalInstructionsCount: number;
 };
+
+/** 创建新的指令收集事件 */
 export function newInstructionsCollectionEvent(): InstructionsCollectionEvent {
 	return { applyingInstructionsCount: 0, referencedInstructionsCount: 0, agentInstructionsCount: 0, listedInstructionsCount: 0, totalInstructionsCount: 0 };
 }

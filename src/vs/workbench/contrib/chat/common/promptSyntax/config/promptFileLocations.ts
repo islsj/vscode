@@ -3,83 +3,66 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 提示文件位置模块
+ *
+ * 本文件定义了提示文件的位置和扩展名常量：
+ * - 文件扩展名：.prompt.md, .instructions.md, .agent.md
+ * - 默认源文件夹位置
+ * - 文件类型检测和名称处理函数
+ */
+
 import { URI } from '../../../../../../base/common/uri.js';
 import { basename, dirname } from '../../../../../../base/common/path.js';
 import { PromptsType } from '../promptTypes.js';
 
-/**
- * File extension for the reusable prompt files.
- */
+/** 可重用提示文件扩展名 */
 export const PROMPT_FILE_EXTENSION = '.prompt.md';
 
-/**
- * File extension for the reusable instruction files.
- */
+/** 可重用指令文件扩展名 */
 export const INSTRUCTION_FILE_EXTENSION = '.instructions.md';
 
-/**
- * File extension for the modes files.
- */
+/** 旧版模式文件扩展名 */
 export const LEGACY_MODE_FILE_EXTENSION = '.chatmode.md';
 
-/**
- * File extension for the agent files.
- */
+/** 代理文件扩展名 */
 export const AGENT_FILE_EXTENSION = '.agent.md';
 
-/**
- * Copilot custom instructions file name.
- */
+/** Copilot自定义指令文件名 */
 export const COPILOT_CUSTOM_INSTRUCTIONS_FILENAME = 'copilot-instructions.md';
 
 
-/**
- * Default reusable prompt files source folder.
- */
+/** 默认提示文件源文件夹 */
 export const PROMPT_DEFAULT_SOURCE_FOLDER = '.github/prompts';
 
-/**
- * Default reusable instructions files source folder.
- */
+/** 默认指令文件源文件夹 */
 export const INSTRUCTIONS_DEFAULT_SOURCE_FOLDER = '.github/instructions';
 
-/**
- * Default modes source folder.
- */
+/** 旧版模式源文件夹 */
 export const LEGACY_MODE_DEFAULT_SOURCE_FOLDER = '.github/chatmodes';
 
-/**
- * Agents folder.
- */
+/** 代理源文件夹 */
 export const AGENTS_SOURCE_FOLDER = '.github/agents';
 
-/**
- * Default agent skills workspace source folders.
- */
+/** 默认代理技能工作区源文件夹 */
 export const DEFAULT_AGENT_SKILLS_WORKSPACE_FOLDERS = [
 	{ path: '.github/skills', type: 'github-workspace' },
 	{ path: '.claude/skills', type: 'claude-workspace' }
 ] as const;
 
-/**
- * Default agent skills user home source folders.
- */
+/** 默认代理技能用户主目录源文件夹 */
 export const DEFAULT_AGENT_SKILLS_USER_HOME_FOLDERS = [
 	{ path: '.copilot/skills', type: 'copilot-personal' },
 	{ path: '.claude/skills', type: 'claude-personal' }
 ] as const;
 
-/**
- * Helper function to check if a file is directly in the .github/agents/ folder (not in subfolders).
- */
+/** 检查文件是否直接在.github/agents/文件夹中（不含子文件夹） */
 function isInAgentsFolder(fileUri: URI): boolean {
 	const dir = dirname(fileUri.path);
 	return dir.endsWith('/' + AGENTS_SOURCE_FOLDER) || dir === AGENTS_SOURCE_FOLDER;
 }
 
-/**
- * Gets the prompt file type from the provided path.
- */
+/** 根据路径获取提示文件类型 */
 export function getPromptFileType(fileUri: URI): PromptsType | undefined {
 	const filename = basename(fileUri.path);
 
@@ -103,13 +86,12 @@ export function getPromptFileType(fileUri: URI): PromptsType | undefined {
 	return undefined;
 }
 
-/**
- * Check if provided URI points to a file that with prompt file extension.
- */
+/** 检查URI是否指向提示或指令文件 */
 export function isPromptOrInstructionsFile(fileUri: URI): boolean {
 	return getPromptFileType(fileUri) !== undefined;
 }
 
+/** 根据提示类型获取文件扩展名 */
 export function getPromptFileExtension(type: PromptsType): string {
 	switch (type) {
 		case PromptsType.instructions:
@@ -123,6 +105,7 @@ export function getPromptFileExtension(type: PromptsType): string {
 	}
 }
 
+/** 根据提示类型获取默认位置 */
 export function getPromptFileDefaultLocation(type: PromptsType): string {
 	switch (type) {
 		case PromptsType.instructions:
@@ -137,9 +120,7 @@ export function getPromptFileDefaultLocation(type: PromptsType): string {
 }
 
 
-/**
- * Gets clean prompt name without file extension.
- */
+/** 获取不带扩展名的干净提示名称 */
 export function getCleanPromptName(fileUri: URI): string {
 	const fileName = basename(fileUri.path);
 

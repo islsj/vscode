@@ -3,6 +3,18 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 语言模型工具服务模块
+ *
+ * 本文件定义了AI工具系统的核心接口：
+ * - IToolData - 工具数据接口
+ * - ILanguageModelToolsService - 工具服务接口
+ * - ToolSet - 工具集类
+ * - 工具调用、确认、结果等相关类型
+ *
+ * 工具允许AI模型执行各种操作，如文件操作、终端命令等
+ */
+
 import { Separator } from '../../../../../base/common/actions.js';
 import { VSBuffer } from '../../../../../base/common/buffer.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
@@ -29,47 +41,67 @@ import { ChatRequestToolReferenceEntry } from '../attachments/chatVariableEntrie
 import { LanguageModelPartAudience } from '../languageModels.js';
 import { PromptElementJSON, stringifyPromptElementJSON } from './promptTsxTypes.js';
 
+/**
+ * 工具数据接口
+ * 描述一个AI工具的完整信息
+ */
 export interface IToolData {
+	/** 工具唯一标识符 */
 	readonly id: string;
+	/** 工具来源 */
 	readonly source: ToolDataSource;
+	/** 工具引用名称 */
 	readonly toolReferenceName?: string;
+	/** 旧版工具引用全名 */
 	readonly legacyToolReferenceFullNames?: readonly string[];
+	/** 工具图标 */
 	readonly icon?: { dark: URI; light?: URI } | ThemeIcon;
+	/** 启用条件 */
 	readonly when?: ContextKeyExpression;
+	/** 标签 */
 	readonly tags?: readonly string[];
+	/** 显示名称 */
 	readonly displayName: string;
+	/** 用户可见描述 */
 	readonly userDescription?: string;
+	/** 模型描述 */
 	readonly modelDescription: string;
+	/** 输入参数Schema */
 	readonly inputSchema?: IJSONSchema;
+	/** 是否可在提示中引用 */
 	readonly canBeReferencedInPrompt?: boolean;
-	/**
-	 * True if the tool runs in the (possibly remote) workspace, false if it runs
-	 * on the host, undefined if known.
-	 */
+	/** 是否在工作区运行（远程或本地） */
 	readonly runsInWorkspace?: boolean;
+	/** 是否总是显示输入输出 */
 	readonly alwaysDisplayInputOutput?: boolean;
-	/** True if this tool might ask for pre-approval */
+	/** 是否可能请求预批准 */
 	readonly canRequestPreApproval?: boolean;
-	/** True if this tool might ask for post-approval */
+	/** 是否可能请求后批准 */
 	readonly canRequestPostApproval?: boolean;
 }
 
+/** 工具进度步骤 */
 export interface IToolProgressStep {
 	readonly message: string | IMarkdownString | undefined;
-	/** 0-1 progress of the tool call */
+	/** 工具调用进度（0-1） */
 	readonly progress?: number;
 }
 
+/** 工具进度类型 */
 export type ToolProgress = IProgress<IToolProgressStep>;
 
+/**
+ * 工具数据来源类型
+ * 支持扩展、MCP、用户定义、内置和外部来源
+ */
 export type ToolDataSource =
 	| {
-		type: 'extension';
+		type: 'extension';  // 扩展提供
 		label: string;
 		extensionId: ExtensionIdentifier;
 	}
 	| {
-		type: 'mcp';
+		type: 'mcp';  // MCP服务器提供
 		label: string;
 		serverLabel: string | undefined;
 		instructions: string | undefined;
@@ -77,23 +109,25 @@ export type ToolDataSource =
 		definitionId: string;
 	}
 	| {
-		type: 'user';
+		type: 'user';  // 用户定义
 		label: string;
 		file: URI;
 	}
 	| {
-		type: 'internal';
+		type: 'internal';  // 内置
 		label: string;
 	} | {
-		type: 'external';
+		type: 'external';  // 外部
 		label: string;
 	};
 
+/** 工具数据来源命名空间 - 提供工具函数 */
 export namespace ToolDataSource {
 
+	/** 内置工具来源 */
 	export const Internal: ToolDataSource = { type: 'internal', label: 'Built-In' };
 
-	/** External tools may not be contributed or invoked, but may be invoked externally and described in an IChatToolInvocationSerialized */
+	/** 外部工具来源（可能不由本系统贡献或调用） */
 	export const External: ToolDataSource = { type: 'external', label: 'External' };
 
 	export function toKey(source: ToolDataSource): string {

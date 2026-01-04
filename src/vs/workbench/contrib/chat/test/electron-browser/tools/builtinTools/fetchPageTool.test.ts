@@ -56,8 +56,7 @@ class ExtendedTestFileService extends TestFileService {
 			mtime: 0,
 			ctime: 0,
 			readonly: false,
-			locked: false,
-			executable: false
+			locked: false
 		};
 	}
 

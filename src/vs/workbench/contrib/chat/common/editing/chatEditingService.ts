@@ -3,6 +3,17 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 聊天编辑服务模块
+ *
+ * 本文件定义了聊天编辑功能的核心接口：
+ * - IChatEditingService - 编辑服务接口
+ * - IChatEditingSession - 编辑会话接口
+ * - IModifiedFileEntry - 修改的文件条目接口
+ *
+ * 该服务管理AI辅助代码编辑的会话和文件修改状态
+ */
+
 import { decodeHex, encodeHex, VSBuffer } from '../../../../../base/common/buffer.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { CancellationError } from '../../../../../base/common/errors.js';
@@ -24,69 +35,89 @@ import { IChatAgentResult } from '../participants/chatAgents.js';
 import { ChatModel, IChatRequestDisablement, IChatResponseModel } from '../model/chatModel.js';
 import { IChatMultiDiffData, IChatProgress } from '../chatService/chatService.js';
 
+/** 聊天编辑服务装饰器 */
 export const IChatEditingService = createDecorator<IChatEditingService>('chatEditingService');
 
+/**
+ * 聊天编辑服务接口
+ * 管理AI辅助代码编辑会话
+ */
 export interface IChatEditingService {
 
 	_serviceBrand: undefined;
 
+	/** 启动或继续全局编辑会话 */
 	startOrContinueGlobalEditingSession(chatModel: ChatModel): IChatEditingSession;
 
+	/** 获取编辑会话 */
 	getEditingSession(chatSessionResource: URI): IChatEditingSession | undefined;
 
-	/**
-	 * All editing sessions, sorted by recency, e.g the last created session comes first.
-	 */
+	/** 所有编辑会话（按时间排序，最新的在前） */
 	readonly editingSessionsObs: IObservable<readonly IChatEditingSession[]>;
 
-	/**
-	 * Creates a new short lived editing session
-	 */
+	/** 创建新的短期编辑会话 */
 	createEditingSession(chatModel: ChatModel): IChatEditingSession;
 
-	/**
-	 * Creates an editing session with state transferred from the provided session.
-	 */
+	/** 创建编辑会话并从提供的会话转移状态 */
 	transferEditingSession(chatModel: ChatModel, session: IChatEditingSession): IChatEditingSession;
 
-	//#region related files
+	//#region 相关文件
 
+	/** 是否有相关文件提供者 */
 	hasRelatedFilesProviders(): boolean;
+	/** 注册相关文件提供者 */
 	registerRelatedFilesProvider(handle: number, provider: IChatRelatedFilesProvider): IDisposable;
+	/** 获取相关文件 */
 	getRelatedFiles(chatSessionResource: URI, prompt: string, files: URI[], token: CancellationToken): Promise<{ group: string; files: IChatRelatedFile[] }[] | undefined>;
 
 	//#endregion
 }
 
+/** 聊天请求草稿接口 */
 export interface IChatRequestDraft {
+	/** 提示内容 */
 	readonly prompt: string;
+	/** 文件列表 */
 	readonly files: readonly URI[];
 }
 
+/** 相关文件提供者元数据 */
 export interface IChatRelatedFileProviderMetadata {
 	readonly description: string;
 }
 
+/** 相关文件接口 */
 export interface IChatRelatedFile {
+	/** 文件URI */
 	readonly uri: URI;
+	/** 描述 */
 	readonly description: string;
 }
 
+/** 相关文件提供者接口 */
 export interface IChatRelatedFilesProvider {
 	readonly description: string;
+	/** 提供相关文件 */
 	provideRelatedFiles(chatRequest: IChatRequestDraft, token: CancellationToken): Promise<IChatRelatedFile[] | undefined>;
 }
 
+/** 工作集显示元数据 */
 export interface WorkingSetDisplayMetadata {
+	/** 修改状态 */
 	state: ModifiedFileEntryState;
+	/** 描述 */
 	description?: string;
 }
 
+/** 流式编辑接口 */
 export interface IStreamingEdits {
+	/** 推送文本编辑 */
 	pushText(edits: TextEdit[], isLastEdits: boolean): void;
+	/** 推送笔记本单元格文本编辑 */
 	pushNotebookCellText(cell: URI, edits: TextEdit[], isLastEdits: boolean): void;
+	/** 推送笔记本编辑 */
 	pushNotebook(edits: ICellEditOperation[], isLastEdits: boolean): void;
-	/** Marks edits as done, idempotent */
+	/** 标记编辑完成（幂等） */
 	complete(): void;
 }
 

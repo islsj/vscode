@@ -100,7 +100,7 @@
 	border-color: var(--vscode-inputOption-activeBorder);
 	background: var(--vscode-inputOption-activeBackground);
 	border: 1px solid var(--vscode-inputOption-activeBorder);
-	border-radius: 3px;
+	border-radius: 4px;
 }
 
 .test-explorer .monaco-list-row:not(.focused, :hover) .monaco-action-bar.testing-is-continuous-run .action-item {
@@ -125,7 +125,7 @@
 	outline: 1px solid var(--vscode-inputValidation-errorBorder);
 	background: var(--vscode-inputValidation-errorBackground);
 	padding: 2px 4px;
-	border-radius: 2px;
+	border-radius: 4px;
 	margin: 3px 12px 3px 3px;
 	line-height: 17px;
 	font-size: 12px;
@@ -479,7 +479,7 @@
 .test-coverage-bars .bar {
 	height: 8px;
 	border: 1px solid currentColor;
-	border-radius: 2px;
+	border-radius: 4px;
 	position: relative;
 	overflow: hidden;
 }
@@ -673,7 +673,7 @@
 		text-align: center;
 		transform: translate(-50%, -50%);
 		padding: calc(var(--vscode-testing-coverage-lineHeight) / 10);
-		border-radius: 2px;
+		border-radius: 4px;
 		font: normal normal normal calc(var(--vscode-testing-coverage-lineHeight) / 2)/1 codicon;
 		border: 1px solid;
 	}

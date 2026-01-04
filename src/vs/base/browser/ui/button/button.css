@@ -8,7 +8,8 @@
 	display: flex;
 	width: 100%;
 	padding: 4px;
-	border-radius: 2px;
+	border-radius: 4px;
+	transition: all 0.2s ease;
 	text-align: center;
 	cursor: pointer;
 	justify-content: center;
@@ -23,6 +24,8 @@
 
 .monaco-text-button:hover {
 	text-decoration: none !important;
+	transform: translateY(-1px);
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
 .monaco-button.disabled:focus,
@@ -100,13 +103,14 @@
 .monaco-button-dropdown > .monaco-button.monaco-dropdown-button {
 	border: 1px solid var(--vscode-button-border, transparent);
 	border-left-width: 0 !important;
-	border-radius: 0 2px 2px 0;
+	border-radius: 0 4px 4px 0;
+	transition: all 0.2s ease;
 	display: flex;
 	align-items: center;
 }
 
 .monaco-button-dropdown > .monaco-button.monaco-text-button {
-	border-radius: 2px 0 0 2px;
+	border-radius: 4px 0 0 4px;
 }
 
 .monaco-description-button {

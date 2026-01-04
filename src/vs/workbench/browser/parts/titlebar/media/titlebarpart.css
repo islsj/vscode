@@ -168,10 +168,10 @@
 	border: 1px solid var(--vscode-commandCenter-border);
 	overflow: hidden;
 	margin: 0 6px;
-	border-top-left-radius: 6px;
-	border-bottom-left-radius: 6px;
-	border-top-right-radius: 6px;
-	border-bottom-right-radius: 6px;
+	border-top-left-radius: 4px;
+	border-bottom-left-radius: 4px;
+	border-top-right-radius: 4px;
+	border-bottom-right-radius: 4px;
 	height: 22px;
 	width: 38vw;
 	max-width: 600px;
@@ -422,7 +422,7 @@
 
 .monaco-workbench .part.titlebar > .titlebar-container > .titlebar-right > .action-toolbar-container .monaco-action-bar .badge .badge-content {
 	padding: 3px 5px;
-	border-radius: 11px;
+	border-radius: 4px;
 	font-size: 9px;
 	min-width: 11px;
 	height: 16px;
@@ -462,6 +462,6 @@
 	height: 12px;
 	line-height: 12px;
 	padding: 0 2px;
-	border-radius: 16px;
+	border-radius: 4px;
 	text-align: center;
 }

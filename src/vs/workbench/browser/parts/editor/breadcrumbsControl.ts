@@ -33,7 +33,9 @@ import { InstantiationService } from '../../../../platform/instantiation/common/
 import { KeybindingsRegistry, KeybindingWeight } from '../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { ILabelService } from '../../../../platform/label/common/label.js';
 import { IListService, WorkbenchAsyncDataTree, WorkbenchDataTree, WorkbenchListFocusContextKey } from '../../../../platform/list/browser/listService.js';
+import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
 import { IQuickInputService } from '../../../../platform/quickinput/common/quickInput.js';
+import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { defaultBreadcrumbsWidgetStyles } from '../../../../platform/theme/browser/defaultStyles.js';
 import { registerIcon } from '../../../../platform/theme/common/iconRegistry.js';
 import { EditorResourceAccessor, IEditorPartOptions, SideBySideEditor } from '../../../common/editor.js';
@@ -274,7 +276,9 @@ export class BreadcrumbsControl {
 		@IEditorService private readonly _editorService: IEditorService,
 		@ILabelService private readonly _labelService: ILabelService,
 		@IConfigurationService configurationService: IConfigurationService,
-		@IBreadcrumbsService breadcrumbsService: IBreadcrumbsService
+		@IBreadcrumbsService breadcrumbsService: IBreadcrumbsService,
+		@ICommandService private readonly _commandService: ICommandService,
+		@IWorkspaceContextService private readonly _contextService: IWorkspaceContextService
 	) {
 		this.domNode = document.createElement('div');
 		this.domNode.classList.add('breadcrumbs-control');
@@ -485,6 +489,18 @@ export class BreadcrumbsControl {
 
 		const { element } = event.item as FileItem | OutlineItem;
 		this._editorGroup.focus();
+
+		// For FileElement, reveal in Explorer directly (only if inside workspace)
+		if (element instanceof FileElement) {
+			// Convert to file:// URI if needed for remote/readonly files
+			const fileUri = element.uri.scheme === 'file' ? element.uri : element.uri.with({ scheme: 'file' });
+			if (this._contextService.isInsideWorkspace(fileUri)) {
+				this._widget.setFocused(undefined);
+				this._widget.setSelection(undefined);
+				this._commandService.executeCommand('revealInExplorer', fileUri);
+			}
+			return;
+		}
 
 		const group = this._getEditorGroup(event.payload);
 		if (group !== undefined) {

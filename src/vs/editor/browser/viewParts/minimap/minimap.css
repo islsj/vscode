@@ -17,12 +17,15 @@
 /* END cover the case that slider is visible on mouseover */
 .monaco-editor .minimap-slider .minimap-slider-horizontal {
 	background: var(--vscode-minimapSlider-background);
+	border-radius: 4px;
 }
 .monaco-editor .minimap-slider:hover .minimap-slider-horizontal {
 	background: var(--vscode-minimapSlider-hoverBackground);
+	border-radius: 4px;
 }
 .monaco-editor .minimap-slider.active .minimap-slider-horizontal {
 	background: var(--vscode-minimapSlider-activeBackground);
+	border-radius: 4px;
 }
 .monaco-editor .minimap-shadow-visible {
 	box-shadow: var(--vscode-scrollbar-shadow) -6px 0 6px -6px inset;

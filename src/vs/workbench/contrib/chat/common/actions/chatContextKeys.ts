@@ -3,6 +3,22 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 聊天上下文键定义模块
+ *
+ * 本文件定义了聊天功能使用的所有上下文键（Context Keys）：
+ * - 响应状态键：投票、错误、过滤等
+ * - 请求状态键：进行中、编辑中等
+ * - 输入状态键：有文本、有焦点等
+ * - 会话状态键：位置、模式、工具等
+ * - 编辑会话键：撤销、重做等
+ *
+ * 上下文键用于：
+ * - 控制菜单项和命令的可见性
+ * - 控制快捷键的启用条件
+ * - 在UI中条件性显示元素
+ */
+
 import { localize } from '../../../../../nls.js';
 import { ContextKeyExpr, RawContextKey } from '../../../../../platform/contextkey/common/contextkey.js';
 import { IsWebContext } from '../../../../../platform/contextkey/common/contextkeys.js';
@@ -11,6 +27,10 @@ import { ViewContainerLocation } from '../../../../common/views.js';
 import { ChatEntitlementContextKeys } from '../../../../services/chat/common/chatEntitlementService.js';
 import { ChatAgentLocation, ChatModeKind } from '../constants.js';
 
+/**
+ * 聊天上下文键命名空间
+ * 包含所有聊天相关的上下文键定义
+ */
 export namespace ChatContextKeys {
 	export const responseVote = new RawContextKey<string>('chatSessionResponseVote', '', { type: 'string', description: localize('interactiveSessionResponseVote', "When the response has been voted up, is set to 'up'. When voted down, is set to 'down'. Otherwise an empty string.") });
 	export const responseDetectedAgentCommand = new RawContextKey<boolean>('chatSessionResponseDetectedAgentOrCommand', false, { type: 'boolean', description: localize('chatSessionResponseDetectedAgentOrCommand', "When the agent or command was automatically detected") });
@@ -106,15 +126,24 @@ export namespace ChatContextKeys {
 	export const isKatexMathElement = new RawContextKey<boolean>('chatIsKatexMathElement', false, { type: 'boolean', description: localize('chatIsKatexMathElement', "True when focusing a KaTeX math element.") });
 }
 
+/**
+ * 聊天上下文键表达式命名空间
+ * 包含复合的上下文键条件表达式
+ */
 export namespace ChatContextKeyExprs {
 
+	/**
+	 * 编辑模式条件表达式
+	 * 当模式为Edit或Agent时为true
+	 */
 	export const inEditingMode = ContextKeyExpr.or(
 		ChatContextKeys.chatModeKind.isEqualTo(ChatModeKind.Edit),
 		ChatContextKeys.chatModeKind.isEqualTo(ChatModeKind.Agent),
 	);
 
 	/**
-	 * Context expression that indicates when the welcome/setup view should be shown
+	 * 欢迎/设置视图触发条件
+	 * 当未安装或可以注册时显示欢迎视图
 	 */
 	export const chatSetupTriggerContext = ContextKeyExpr.or(
 		ChatContextKeys.Setup.installed.negate(),

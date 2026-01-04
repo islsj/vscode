@@ -218,7 +218,7 @@
 .scm-view .monaco-list-row .history-item > .label-container > .label {
 	display: flex;
 	align-items: center;
-	border-radius: 10px;
+	border-radius: 4px;
 	line-height: 18px;
 }
 
@@ -378,7 +378,7 @@
 }
 
 .scm-view .scm-editor-container .monaco-editor {
-	border-radius: 2px;
+	border-radius: 4px;
 }
 
 .scm-view .scm-editor {
@@ -389,7 +389,7 @@
 	box-sizing: border-box;
 	border: 1px solid var(--vscode-input-border, transparent);
 	background-color: var(--vscode-input-background);
-	border-radius: 2px;
+	border-radius: 4px;
 }
 
 .scm-view .button-container {
@@ -730,7 +730,7 @@
 	margin: 0 10px;
 	color: var(--vscode-debugView-stateLabelForeground);
 	background: var(--vscode-debugView-stateLabelBackground);
-	border-radius: 2px;
+	border-radius: 4px;
 }
 
 .scm-history-view .scm-provider .actions {
@@ -790,6 +790,6 @@
 .scm-history-view .history-item-load-more .history-item-placeholder.shimmer .monaco-icon-label-container {
 	height: 18px;
 	background: var(--vscode-scmGraph-historyItemHoverDefaultLabelBackground);
-	border-radius: 2px;
+	border-radius: 4px;
 	opacity: 0.5;
 }

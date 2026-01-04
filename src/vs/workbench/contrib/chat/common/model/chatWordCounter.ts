@@ -3,12 +3,26 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 聊天字数统计模块
+ *
+ * 本文件提供字数统计功能，用于：
+ * - 流式渲染时的字数控制
+ * - 消息长度计算
+ * - 支持中文字符、Markdown链接和数学公式
+ */
+
 import * as markedKatexExtension from '../../../markdown/common/markedKatexExtension.js';
 
+/** 字数统计结果接口 */
 export interface IWordCountResult {
+	/** 截取的字符串值 */
 	value: string;
+	/** 返回的字数 */
 	returnedWordCount: number;
+	/** 总字数 */
 	totalWordCount: number;
+	/** 是否为完整字符串 */
 	isFullString: boolean;
 }
 
@@ -42,13 +56,16 @@ const linkPattern =
 	/**/r`\s*(?:"[^"]*"|'[^']*'|\([^\(\)]*\))?\s*` +
 	r`\)`;
 
+/**
+ * 获取指定数量的单词
+ * 正则匹配每个单词，跳过空白和分隔符。单词定义：
+ * - Markdown链接
+ * - 内联数学公式
+ * - 单个中文字符
+ * - 一个或多个 + - = 符号
+ * - 其他非空白字符序列
+ */
 export function getNWords(str: string, numWordsToCount: number): IWordCountResult {
-	// This regex matches each word and skips over whitespace and separators. A word is:
-	// A markdown link
-	// Inline math
-	// One chinese character
-	// One or more + - =, handled so that code like "a=1+2-3" is broken up better
-	// One or more characters that aren't whitepace or any of the above
 	const backtick = '`';
 
 	const wordRegExp = new RegExp('(?:' + linkPattern + ')|(?:' + markedKatexExtension.mathInlineRegExp.source + r`)|\p{sc=Han}|=+|\++|-+|[^\s\|\p{sc=Han}|=|\+|\-|${backtick}]+`, 'gu');
@@ -69,6 +86,7 @@ export function getNWords(str: string, numWordsToCount: number): IWordCountResul
 	};
 }
 
+/** 统计字符串中的单词数 */
 export function countWords(str: string): number {
 	const result = getNWords(str, Number.MAX_SAFE_INTEGER);
 	return result.returnedWordCount;

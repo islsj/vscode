@@ -158,7 +158,7 @@ export function hasNativeContextMenu(configurationService: IConfigurationService
 		return false;
 	}
 
-	return nativeTitle; // Default to inherit from title bar style
+	return false; // Default to custom menu style for consistent theming
 }
 
 export function hasNativeMenu(configurationService: IConfigurationService, titleBarStyle?: TitlebarStyle): boolean {

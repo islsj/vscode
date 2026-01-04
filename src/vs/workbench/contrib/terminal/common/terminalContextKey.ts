@@ -3,12 +3,23 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 终端上下文键模块
+ *
+ * 本文件定义了终端相关的上下文键：
+ * - TerminalContextKeyStrings - 上下文键字符串枚举
+ * - TerminalContextKeys - 上下文键命名空间
+ *
+ * 这些上下文键用于控制终端相关命令和UI的可见性
+ */
+
 import { localize } from '../../../../nls.js';
 import { ContextKeyExpr, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
 import { TerminalSettingId } from '../../../../platform/terminal/common/terminal.js';
 import { TERMINAL_VIEW_ID } from './terminal.js';
 import { TerminalContribContextKeyStrings } from '../terminalContribExports.js';
 
+/** 终端上下文键字符串枚举 */
 export const enum TerminalContextKeyStrings {
 	IsOpen = 'terminalIsOpen',
 	Count = 'terminalCount',

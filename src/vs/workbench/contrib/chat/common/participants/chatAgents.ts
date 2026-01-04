@@ -3,6 +3,18 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 聊天代理模块
+ *
+ * 本文件定义了聊天代理（Chat Agents/Participants）的核心接口：
+ * - IChatAgentData - 代理数据接口
+ * - IChatAgentService - 代理服务接口
+ * - IChatAgentImplementation - 代理实现接口
+ * - IChatAgentRequest/Result - 请求和结果接口
+ *
+ * 代理是处理用户聊天请求的核心组件，如@workspace、@terminal等
+ */
+
 import { findLast } from '../../../../../base/common/arraysFind.js';
 import { timeout } from '../../../../../base/common/async.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
@@ -30,88 +42,134 @@ import { IRawChatCommandContribution } from './chatParticipantContribTypes.js';
 import { IChatFollowup, IChatLocationData, IChatProgress, IChatResponseErrorDetails, IChatTaskDto } from '../chatService/chatService.js';
 import { ChatAgentLocation, ChatConfiguration, ChatModeKind } from '../constants.js';
 
-//#region agent service, commands etc
+//#region 代理服务、命令等
 
+/** 代理历史条目 - 记录请求和响应 */
 export interface IChatAgentHistoryEntry {
 	request: IChatAgentRequest;
 	response: ReadonlyArray<IChatProgressHistoryResponseContent | IChatTaskDto>;
 	result: IChatAgentResult;
 }
 
+/** 代理附件能力 - 声明支持的附件类型 */
 export interface IChatAgentAttachmentCapabilities {
+	/** 支持文件附件 */
 	supportsFileAttachments?: boolean;
+	/** 支持工具附件 */
 	supportsToolAttachments?: boolean;
+	/** 支持MCP附件 */
 	supportsMCPAttachments?: boolean;
+	/** 支持图片附件 */
 	supportsImageAttachments?: boolean;
+	/** 支持搜索结果附件 */
 	supportsSearchResultAttachments?: boolean;
+	/** 支持指令附件 */
 	supportsInstructionAttachments?: boolean;
+	/** 支持源代码管理附件 */
 	supportsSourceControlAttachments?: boolean;
+	/** 支持问题附件 */
 	supportsProblemAttachments?: boolean;
+	/** 支持符号附件 */
 	supportsSymbolAttachments?: boolean;
+	/** 支持终端附件 */
 	supportsTerminalAttachments?: boolean;
 }
 
+/**
+ * 聊天代理数据接口
+ * 描述一个聊天代理的完整信息
+ */
 export interface IChatAgentData {
+	/** 代理唯一标识符 */
 	id: string;
+	/** 代理名称 */
 	name: string;
+	/** 完整名称 */
 	fullName?: string;
+	/** 描述 */
 	description?: string;
-	/** This is string, not ContextKeyExpression, because dealing with serializing/deserializing is hard and need a better pattern for this */
+	/** 启用条件（字符串形式） */
 	when?: string;
+	/** 扩展ID */
 	extensionId: ExtensionIdentifier;
+	/** 扩展版本 */
 	extensionVersion: string | undefined;
+	/** 扩展发布者ID */
 	extensionPublisherId: string;
-	/** This is the extension publisher id, or, in the case of a dynamically registered participant (remote agent), whatever publisher name we have for it */
+	/** 发布者显示名称 */
 	publisherDisplayName?: string;
+	/** 扩展显示名称 */
 	extensionDisplayName: string;
-	/** The agent invoked when no agent is specified */
+	/** 是否为默认代理（未指定代理时调用） */
 	isDefault?: boolean;
-	/** This agent is not contributed in package.json, but is registered dynamically */
+	/** 是否动态注册（非package.json贡献） */
 	isDynamic?: boolean;
-	/** This agent is contributed from core and not from an extension */
+	/** 是否为核心代理（非扩展贡献） */
 	isCore?: boolean;
+	/** 是否可访问之前的聊天历史 */
 	canAccessPreviousChatHistory?: boolean;
+	/** 代理元数据 */
 	metadata: IChatAgentMetadata;
+	/** 斜杠命令列表 */
 	slashCommands: IChatAgentCommand[];
+	/** 支持的位置 */
 	locations: ChatAgentLocation[];
-	/** This is only relevant for isDefault agents. Others should have all modes available. */
+	/** 支持的模式（仅对默认代理相关） */
 	modes: ChatModeKind[];
+	/** 消歧义信息 */
 	disambiguation: { category: string; description: string; examples: string[] }[];
+	/** 附件能力 */
 	capabilities?: IChatAgentAttachmentCapabilities;
 }
 
+/** 欢迎消息内容 */
 export interface IChatWelcomeMessageContent {
 	icon: ThemeIcon;
 	title: string;
 	message: IMarkdownString;
 }
 
+/**
+ * 代理实现接口
+ * 定义代理需要实现的核心方法
+ */
 export interface IChatAgentImplementation {
+	/** 调用代理处理请求 */
 	invoke(request: IChatAgentRequest, progress: (parts: IChatProgress[]) => void, history: IChatAgentHistoryEntry[], token: CancellationToken): Promise<IChatAgentResult>;
+	/** 设置请求工具 */
 	setRequestTools?(requestId: string, tools: UserSelectedTools): void;
+	/** 提供后续建议 */
 	provideFollowups?(request: IChatAgentRequest, result: IChatAgentResult, history: IChatAgentHistoryEntry[], token: CancellationToken): Promise<IChatFollowup[]>;
+	/** 提供聊天标题 */
 	provideChatTitle?: (history: IChatAgentHistoryEntry[], token: CancellationToken) => Promise<string | undefined>;
+	/** 提供聊天摘要 */
 	provideChatSummary?: (history: IChatAgentHistoryEntry[], token: CancellationToken) => Promise<string | undefined>;
 }
 
+/** 参与者检测结果 */
 export interface IChatParticipantDetectionResult {
 	participant: string;
 	command?: string;
 }
 
+/** 参与者元数据 */
 export interface IChatParticipantMetadata {
 	participant: string;
 	command?: string;
 	disambiguation: { category: string; description: string; examples: string[] }[];
 }
 
+/** 参与者检测提供者 - 自动检测应使用哪个代理 */
 export interface IChatParticipantDetectionProvider {
 	provideParticipantDetection(request: IChatAgentRequest, history: IChatAgentHistoryEntry[], options: { location: ChatAgentLocation; participants: IChatParticipantMetadata[] }, token: CancellationToken): Promise<IChatParticipantDetectionResult | null | undefined>;
 }
 
+/** 完整的聊天代理类型 = 数据 + 实现 */
 export type IChatAgent = IChatAgentData & IChatAgentImplementation;
 
+/** 代理命令接口 */
 export interface IChatAgentCommand extends IRawChatCommandContribution {
+	/** 后续提示占位符 */
 	followupPlaceholder?: string;
 }
 

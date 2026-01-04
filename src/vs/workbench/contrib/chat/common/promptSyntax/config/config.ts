@@ -3,13 +3,24 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 提示语法配置模块
+ *
+ * 本文件定义了可重用提示功能的配置：
+ * - PromptsConfig - 提示配置命名空间
+ * - getPromptFileLocationsConfigKey - 获取配置键
+ * - asBoolean - 布尔值解析辅助函数
+ *
+ * 管理提示文件位置、指令文件位置、模式文件位置等配置
+ */
+
 import type { IConfigurationService } from '../../../../../../platform/configuration/common/configuration.js';
 import { URI } from '../../../../../../base/common/uri.js';
 import { PromptsType } from '../promptTypes.js';
 import { INSTRUCTIONS_DEFAULT_SOURCE_FOLDER, PROMPT_DEFAULT_SOURCE_FOLDER, getPromptFileDefaultLocation } from './promptFileLocations.js';
 
 /**
- * Configuration helper for the `reusable prompts` feature.
+ * 可重用提示功能的配置助手
  * @see {@link PromptsConfig.PROMPT_LOCATIONS_KEY}, {@link PromptsConfig.INSTRUCTIONS_LOCATION_KEY}, {@link PromptsConfig.MODE_LOCATION_KEY}, or {@link PromptsConfig.PROMPT_FILES_SUGGEST_KEY}.
  *
  * ### Functions
@@ -203,6 +214,7 @@ export namespace PromptsConfig {
 
 }
 
+/** 根据提示类型获取配置键 */
 export function getPromptFileLocationsConfigKey(type: PromptsType): string {
 	switch (type) {
 		case PromptsType.instructions:
@@ -217,12 +229,9 @@ export function getPromptFileLocationsConfigKey(type: PromptsType): string {
 }
 
 /**
- * Helper to parse an input value of `any` type into a boolean.
- *
- * @param value - input value to parse
- * @returns `true` if the value is the boolean `true` value or a string that can
- * 			be clearly mapped to a boolean (e.g., `"true"`, `"TRUE"`, `"FaLSe"`, etc.),
- * 			`undefined` for rest of the values
+ * 将任意类型的值解析为布尔值
+ * @param value - 输入值
+ * @returns 布尔值或undefined
  */
 export function asBoolean(value: unknown): boolean | undefined {
 	if (typeof value === 'boolean') {

@@ -22,45 +22,25 @@ interface ISessionPickItem extends IQuickPickItem {
 	readonly session: IAgentSession;
 }
 
-export const archiveButton: IQuickInputButton = {
+const archiveButton: IQuickInputButton = {
 	iconClass: ThemeIcon.asClassName(Codicon.archive),
 	tooltip: localize('archiveSession', "Archive")
 };
 
-export const unarchiveButton: IQuickInputButton = {
+const unarchiveButton: IQuickInputButton = {
 	iconClass: ThemeIcon.asClassName(Codicon.inbox),
 	tooltip: localize('unarchiveSession', "Unarchive")
 };
 
-export const renameButton: IQuickInputButton = {
+const renameButton: IQuickInputButton = {
 	iconClass: ThemeIcon.asClassName(Codicon.edit),
 	tooltip: localize('renameSession', "Rename")
 };
 
-export const deleteButton: IQuickInputButton = {
+const deleteButton: IQuickInputButton = {
 	iconClass: ThemeIcon.asClassName(Codicon.trash),
 	tooltip: localize('deleteSession', "Delete")
 };
-
-export function getSessionDescription(session: IAgentSession): string {
-	const descriptionText = typeof session.description === 'string' ? session.description : session.description ? renderAsPlaintext(session.description) : undefined;
-	const timeAgo = fromNow(session.timing.endTime || session.timing.startTime);
-	const descriptionParts = [descriptionText, session.providerLabel, timeAgo].filter(part => !!part);
-
-	return descriptionParts.join(' • ');
-}
-
-export function getSessionButtons(session: IAgentSession): IQuickInputButton[] {
-	const buttons: IQuickInputButton[] = [];
-
-	if (isLocalAgentSessionItem(session)) {
-		buttons.push(renameButton);
-		buttons.push(deleteButton);
-	}
-	buttons.push(session.isArchived() ? unarchiveButton : archiveButton);
-
-	return buttons;
-}
 
 export class AgentSessionsPicker {
 
@@ -88,7 +68,7 @@ export class AgentSessionsPicker {
 					sideBySide: e.inBackground,
 					editorOptions: {
 						preserveFocus: e.inBackground,
-						pinned: e.inBackground
+						pinned: false
 					}
 				});
 			}
@@ -142,8 +122,17 @@ export class AgentSessionsPicker {
 	}
 
 	private toPickItem(session: IAgentSession): ISessionPickItem {
-		const description = getSessionDescription(session);
-		const buttons = getSessionButtons(session);
+		const descriptionText = typeof session.description === 'string' ? session.description : session.description ? renderAsPlaintext(session.description) : undefined;
+		const timeAgo = fromNow(session.timing.endTime || session.timing.startTime);
+		const descriptionParts = [descriptionText, session.providerLabel, timeAgo].filter(part => !!part);
+		const description = descriptionParts.join(' • ');
+
+		const buttons: IQuickInputButton[] = [];
+		if (isLocalAgentSessionItem(session)) {
+			buttons.push(renameButton);
+			buttons.push(deleteButton);
+		}
+		buttons.push(session.isArchived() ? unarchiveButton : archiveButton);
 
 		return {
 			id: session.resource.toString(),

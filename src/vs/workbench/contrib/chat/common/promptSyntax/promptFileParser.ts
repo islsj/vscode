@@ -3,6 +3,18 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * 提示文件解析器模块
+ *
+ * 本文件定义了提示文件的解析逻辑：
+ * - PromptFileParser - 解析器类
+ * - ParsedPromptFile - 解析结果
+ * - PromptHeader - 文件头部（YAML格式）
+ * - PromptBody - 文件正文
+ *
+ * 提示文件格式: YAML头部 + Markdown正文
+ */
+
 import { Iterable } from '../../../../../base/common/iterator.js';
 import { dirname, joinPath } from '../../../../../base/common/resources.js';
 import { splitLinesIncludeSeparators } from '../../../../../base/common/strings.js';
@@ -10,6 +22,7 @@ import { URI } from '../../../../../base/common/uri.js';
 import { parse, YamlNode, YamlParseError, Position as YamlPosition } from '../../../../../base/common/yaml.js';
 import { Range } from '../../../../../editor/common/core/range.js';
 
+/** 提示文件解析器 */
 export class PromptFileParser {
 	constructor() {
 	}
@@ -44,23 +57,27 @@ export class PromptFileParser {
 }
 
 
+/** 解析后的提示文件 */
 export class ParsedPromptFile {
 	constructor(public readonly uri: URI, public readonly header?: PromptHeader, public readonly body?: PromptBody) {
 	}
 }
 
+/** 解析错误接口 */
 export interface ParseError {
 	readonly message: string;
 	readonly range: Range;
 	readonly code: string;
 }
 
+/** 解析后的头部 */
 interface ParsedHeader {
 	readonly node: YamlNode | undefined;
 	readonly errors: ParseError[];
 	readonly attributes: IHeaderAttribute[];
 }
 
+/** 提示头部属性常量 */
 export namespace PromptHeaderAttributes {
 	export const name = 'name';
 	export const description = 'description';
@@ -77,15 +94,18 @@ export namespace PromptHeaderAttributes {
 	export const infer = 'infer';
 }
 
+/** GitHub提示头部属性 */
 export namespace GithubPromptHeaderAttributes {
 	export const mcpServers = 'mcp-servers';
 }
 
+/** 目标平台枚举 */
 export enum Target {
 	VSCode = 'vscode',
 	GitHubCopilot = 'github-copilot'
 }
 
+/** 提示头部类 */
 export class PromptHeader {
 	private _parsed: ParsedHeader | undefined;
 

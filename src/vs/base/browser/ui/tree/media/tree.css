@@ -60,7 +60,7 @@
 }
 
 .monaco-tl-twistie::before {
-	border-radius: 20px;
+	border-radius: 4px;
 }
 
 .monaco-tl-twistie.collapsed::before {

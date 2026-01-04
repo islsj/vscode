@@ -7,7 +7,7 @@
 	padding: 0px;
 	color: var(--vscode-button-foreground);
 	background-color: var(--vscode-button-background);
-	border-radius: 2px;
+	border-radius: 4px;
 	border: 1px solid var(--vscode-contrastBorder);
 	display: flex;
 	align-items: center;
@@ -18,7 +18,7 @@
 	.action-item > .action-label {
 		padding: 5px;
 		font-size: 12px;
-		border-radius: 2px;
+		border-radius: 4px;
 	}
 
 	.action-item > .action-label.codicon, .action-item .codicon {

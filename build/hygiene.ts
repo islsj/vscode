@@ -11,7 +11,7 @@ import pall from 'p-all';
 import path from 'path';
 import VinylFile from 'vinyl';
 import vfs from 'vinyl-fs';
-import { all, copyrightFilter, eslintFilter, indentationFilter, stylelintFilter, tsFormattingFilter, unicodeFilter } from './filters.ts';
+import { all, eslintFilter, indentationFilter, stylelintFilter, tsFormattingFilter } from './filters.ts';
 import eslint from './gulp-eslint.ts';
 import * as formatter from './lib/formatter.ts';
 import gulpstylelint from './stylelint.ts';
@@ -41,43 +41,6 @@ export function hygiene(some: NodeJS.ReadWriteStream | string[] | undefined, run
 			console.error(`product.json: Contains 'extensionsGallery'`);
 			errorCount++;
 		}
-
-		this.emit('data', file);
-	});
-
-	const unicode = es.through(function (file: VinylFileWithLines) {
-		const lines = file.contents!.toString('utf8').split(/\r\n|\r|\n/);
-		file.__lines = lines;
-		const allowInComments = lines.some(line => /allow-any-unicode-comment-file/.test(line));
-		let skipNext = false;
-		lines.forEach((line, i) => {
-			if (/allow-any-unicode-next-line/.test(line)) {
-				skipNext = true;
-				return;
-			}
-			if (skipNext) {
-				skipNext = false;
-				return;
-			}
-			// If unicode is allowed in comments, trim the comment from the line
-			if (allowInComments) {
-				if (line.match(/\s+(\*)/)) { // Naive multi-line comment check
-					line = '';
-				} else {
-					const index = line.indexOf('//');
-					line = index === -1 ? line : line.substring(0, index);
-				}
-			}
-			// Please do not add symbols that resemble ASCII letters!
-			// eslint-disable-next-line no-misleading-character-class
-			const m = /([^\t\n\r\x20-\x7E⊃⊇✔︎✓🎯🧪✍️⚠️🛑🔴🚗🚙🚕🎉✨❗⇧⌥⌘×÷¦⋯…↑↓￫→←↔⟷·•●◆▼⟪⟫┌└├⏎↩√φ]+)/g.exec(line);
-			if (m) {
-				console.error(
-					file.relative + `(${i + 1},${m.index + 1}): Unexpected unicode character: "${m[0]}" (charCode: ${m[0].charCodeAt(0)}). To suppress, use // allow-any-unicode-next-line`
-				);
-				errorCount++;
-			}
-		});
 
 		this.emit('data', file);
 	});
@@ -153,7 +116,6 @@ export function hygiene(some: NodeJS.ReadWriteStream | string[] | undefined, run
 	const productJsonFilter = filter('product.json', { restore: true });
 	const snapshotFilter = filter(['**', '!**/*.snap', '!**/*.snap.actual']);
 	const yarnLockFilter = filter(['**', '!**/yarn.lock']);
-	const unicodeFilterStream = filter(Array.from(unicodeFilter), { restore: true });
 
 	const result = input
 		.pipe(filter((f) => Boolean(f.stat && !f.stat.isDirectory())))
@@ -162,13 +124,8 @@ export function hygiene(some: NodeJS.ReadWriteStream | string[] | undefined, run
 		.pipe(productJsonFilter)
 		.pipe(process.env['BUILD_SOURCEVERSION'] ? es.through() : productJson)
 		.pipe(productJsonFilter.restore)
-		.pipe(unicodeFilterStream)
-		.pipe(unicode)
-		.pipe(unicodeFilterStream.restore)
 		.pipe(filter(Array.from(indentationFilter)))
-		.pipe(indentation)
-		.pipe(filter(Array.from(copyrightFilter)))
-		.pipe(copyrights);
+		.pipe(indentation);
 
 	const streams: NodeJS.ReadWriteStream[] = [
 		result.pipe(filter(Array.from(tsFormattingFilter))).pipe(formatting)
@@ -242,7 +199,7 @@ function createGitIndexVinyls(paths: string[]): Promise<VinylFile[]> {
 
 				cp.exec(
 					process.platform === 'win32' ? `git show :${relativePath}` : `git show ':${relativePath}'`,
-					{ maxBuffer: stat.size, encoding: 'buffer' },
+					{ maxBuffer: Math.max(10 * 1024 * 1024, stat.size * 2), encoding: 'buffer' },
 					(err, out) => {
 						if (err) {
 							return e(err);

@@ -97,7 +97,7 @@
 
 .monaco-editor .parameter-hints-widget .docs code {
 	font-family: var(--monaco-monospace-font);
-	border-radius: 3px;
+	border-radius: 4px;
 	padding: 0 0.4em;
 	background-color: var(--vscode-textCodeBlock-background);
 }
