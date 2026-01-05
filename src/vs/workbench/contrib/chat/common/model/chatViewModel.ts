@@ -3,18 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-/**
- * 聊天视图模型模块
- *
- * 本文件定义了聊天UI的视图模型：
- * - IChatViewModel - 聊天视图模型接口
- * - IChatRequestViewModel - 请求视图模型接口
- * - IChatResponseViewModel - 响应视图模型接口
- * - ChatViewModel - 视图模型实现类
- *
- * 视图模型是连接数据模型和UI的桥梁，处理渲染相关的状态
- */
-
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { hash } from '../../../../../base/common/hash.js';
@@ -34,80 +22,56 @@ import { countWords } from './chatWordCounter.js';
 import { CodeBlockModelCollection } from '../widget/codeBlockModelCollection.js';
 import { ChatStreamStatsTracker, IChatStreamStats } from './chatStreamStats.js';
 
-/** 检查是否为请求视图模型 */
 export function isRequestVM(item: unknown): item is IChatRequestViewModel {
 	return !!item && typeof item === 'object' && 'message' in item;
 }
 
-/** 检查是否为响应视图模型 */
 export function isResponseVM(item: unknown): item is IChatResponseViewModel {
 	return !!item && typeof (item as IChatResponseViewModel).setVote !== 'undefined';
 }
 
-/** 检查是否为聊天树项目 */
 export function isChatTreeItem(item: unknown): item is IChatRequestViewModel | IChatResponseViewModel {
 	return isRequestVM(item) || isResponseVM(item);
 }
 
-/** 断言为响应视图模型 */
 export function assertIsResponseVM(item: unknown): asserts item is IChatResponseViewModel {
 	if (!isResponseVM(item)) {
 		throw new Error('Expected item to be IChatResponseViewModel');
 	}
 }
 
-/** 视图模型变更事件类型 */
 export type IChatViewModelChangeEvent = IChatAddRequestEvent | IChangePlaceholderEvent | IChatSessionInitEvent | IChatSetHiddenEvent | IChatSetCheckpointEvent | null;
 
-/** 添加请求事件 */
 export interface IChatAddRequestEvent {
 	kind: 'addRequest';
 }
 
-/** 占位符变更事件 */
 export interface IChangePlaceholderEvent {
 	kind: 'changePlaceholder';
 }
 
-/** 会话初始化事件 */
 export interface IChatSessionInitEvent {
 	kind: 'initialize';
 }
 
-/** 设置隐藏事件 */
 export interface IChatSetHiddenEvent {
 	kind: 'setHidden';
 }
 
-/** 设置检查点事件 */
 export interface IChatSetCheckpointEvent {
 	kind: 'setCheckpoint';
 }
 
-/**
- * 聊天视图模型接口
- * 管理聊天会话的UI状态
- */
 export interface IChatViewModel {
-	/** 底层数据模型 */
 	readonly model: IChatModel;
-	/** 会话资源URI */
 	readonly sessionResource: URI;
-	/** 模型销毁事件 */
 	readonly onDidDisposeModel: Event<void>;
-	/** 变更事件 */
 	readonly onDidChange: Event<IChatViewModelChangeEvent>;
-	/** 输入占位符 */
 	readonly inputPlaceholder?: string;
-	/** 获取所有项目 */
 	getItems(): (IChatRequestViewModel | IChatResponseViewModel)[];
-	/** 设置输入占位符 */
 	setInputPlaceholder(text: string): void;
-	/** 重置输入占位符 */
 	resetInputPlaceholder(): void;
-	/** 正在编辑的请求 */
 	editing?: IChatRequestViewModel;
-	/** 设置编辑状态 */
 	setEditing(editing: IChatRequestViewModel): void;
 }
 

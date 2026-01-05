@@ -3,20 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-/**
- * 聊天模型模块
- *
- * 本文件定义了聊天数据模型的核心类型和接口：
- * - IChatModel - 聊天会话模型接口
- * - IChatRequestModel - 聊天请求模型接口
- * - IChatResponseModel - 聊天响应模型接口
- * - ChatModel - 聊天模型实现类
- * - ChatRequestModel - 请求模型实现类
- * - ChatResponseModel - 响应模型实现类
- *
- * 这些模型负责管理聊天会话的状态、请求、响应和序列化
- */
-
 import { asArray } from '../../../../../base/common/arrays.js';
 import { softAssertNever } from '../../../../../base/common/assert.js';
 import { VSBuffer, decodeHex, encodeHex } from '../../../../../base/common/buffer.js';
@@ -53,7 +39,6 @@ import { ChatAgentLocation, ChatModeKind } from '../constants.js';
 import { ILanguageModelChatMetadata, ILanguageModelChatMetadataAndIdentifier } from '../languageModels.js';
 
 
-/** 聊天支持的图片MIME类型映射 */
 export const CHAT_ATTACHABLE_IMAGE_MIME_TYPES: Record<string, string> = {
 	png: 'image/png',
 	jpg: 'image/jpeg',
@@ -62,55 +47,31 @@ export const CHAT_ATTACHABLE_IMAGE_MIME_TYPES: Record<string, string> = {
 	webp: 'image/webp',
 };
 
-/** 根据MIME类型获取图片扩展名 */
 export function getAttachableImageExtension(mimeType: string): string | undefined {
 	return Object.entries(CHAT_ATTACHABLE_IMAGE_MIME_TYPES).find(([_, value]) => value === mimeType)?.[0];
 }
 
-/** 聊天请求变量数据接口 */
 export interface IChatRequestVariableData {
-	/** 变量条目列表 */
 	variables: IChatRequestVariableEntry[];
 }
 
-/**
- * 聊天请求模型接口
- * 表示用户发送的一条聊天请求
- */
 export interface IChatRequestModel {
-	/** 请求唯一ID */
 	readonly id: string;
-	/** 请求时间戳 */
 	readonly timestamp: number;
-	/** 聊天模式信息 */
 	readonly modeInfo?: IChatRequestModeInfo;
-	/** 所属会话 */
 	readonly session: IChatModel;
-	/** 解析后的请求消息 */
 	readonly message: IParsedChatRequest;
-	/** 尝试次数 */
 	readonly attempt: number;
-	/** 变量数据 */
 	readonly variableData: IChatRequestVariableData;
-	/** 确认标签 */
 	readonly confirmation?: string;
-	/** 位置数据 */
 	readonly locationData?: IChatLocationData;
-	/** 附加的上下文 */
 	readonly attachedContext?: IChatRequestVariableEntry[];
-	/** 是否为完整添加的请求 */
 	readonly isCompleteAddedRequest: boolean;
-	/** 响应模型 */
 	readonly response?: IChatResponseModel;
-	/** 编辑的文件事件 */
 	readonly editedFileEvents?: IChatAgentEditedFileEvent[];
-	/** 发送时是否应移除 */
 	shouldBeRemovedOnSend: IChatRequestDisablement | undefined;
-	/** 是否应被阻止 */
 	shouldBeBlocked: boolean;
-	/** 模型ID */
 	readonly modelId?: string;
-	/** 用户选择的工具 */
 	readonly userSelectedTools?: UserSelectedTools;
 }
 

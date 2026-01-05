@@ -114,8 +114,6 @@ import { ChatRelatedFiles } from '../../attachments/chatInputRelatedFilesContrib
 import { resizeImage } from '../../chatImageUtils.js';
 import { IModelPickerDelegate, ModelPickerActionItem } from './modelPickerActionItem.js';
 import { IModePickerDelegate, ModePickerActionItem } from './modePickerActionItem.js';
-import { ChatTokenUsageWidget } from './chatTokenUsageWidget.js';
-import { ChatVoiceInputWidget } from './chatVoiceInputWidget.js';
 
 const $ = dom.$;
 
@@ -320,8 +318,6 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 	private chatSessionHasOptions: IContextKey<boolean>;
 	private modelWidget: ModelPickerActionItem | undefined;
 	private modeWidget: ModePickerActionItem | undefined;
-	private tokenUsageWidget: ChatTokenUsageWidget | undefined;
-	private voiceInputWidget: ChatVoiceInputWidget | undefined;
 	private chatSessionPickerWidgets: Map<string, ChatSessionPickerActionItem> = new Map();
 	private chatSessionPickerContainer: HTMLElement | undefined;
 	private _lastSessionPickerAction: MenuItemAction | undefined;
@@ -1690,9 +1686,6 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 			toolbarSide.context = { widget } satisfies IChatExecuteActionContext;
 		}
 
-		// Create custom toolbar widgets (Token usage, Voice input, Add context menu)
-		this.createCustomToolbarWidgets(toolbarsContainer);
-
 		let inputModel = this.modelService.getModel(this.inputUri);
 		if (!inputModel) {
 			inputModel = this.modelService.createModel('', null, this.inputUri, true);
@@ -1766,37 +1759,6 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 			}
 		}));
 		this.renderAttachedContext();
-	}
-
-	/**
-	 * Creates custom toolbar widgets: Token usage indicator, Voice input button, Add context menu
-	 */
-	private createCustomToolbarWidgets(toolbarsContainer: HTMLElement): void {
-		// Create a container for right-side widgets (token usage, voice, send)
-		const rightWidgetsContainer = dom.append(toolbarsContainer, $('.chat-toolbar-right-widgets'));
-
-		// Token usage widget
-		this.tokenUsageWidget = this._register(this.instantiationService.createInstance(ChatTokenUsageWidget, rightWidgetsContainer));
-
-		// Voice input widget
-		this.voiceInputWidget = this._register(this.instantiationService.createInstance(ChatVoiceInputWidget, rightWidgetsContainer));
-		this._register(this.voiceInputWidget.onDidToggleRecording(isRecording => {
-			// Handle voice recording state change
-			if (isRecording) {
-				// Start voice recognition
-				this.logService.info('Voice input started');
-			} else {
-				// Stop voice recognition
-				this.logService.info('Voice input stopped');
-			}
-		}));
-	}
-
-	/**
-	 * Updates the token usage display
-	 */
-	public updateTokenUsage(used: number, total: number): void {
-		this.tokenUsageWidget?.setData({ used, total });
 	}
 
 	public toggleChatInputOverlay(editing: boolean): void {

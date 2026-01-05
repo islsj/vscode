@@ -18,7 +18,6 @@ import { IDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
 import { INativeHostService } from '../../../../platform/native/common/native.js';
 import { IWorkspaceTrustRequestService } from '../../../../platform/workspace/common/workspaceTrust.js';
-import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchPhase, registerWorkbenchContribution2 } from '../../../common/contributions.js';
 import { ViewContainerLocation } from '../../../common/views.js';
 import { INativeWorkbenchEnvironmentService } from '../../../services/environment/electron-browser/environmentService.js';
@@ -30,11 +29,9 @@ import { IChatWidgetService } from '../browser/chat.js';
 import { ChatContextKeys } from '../common/actions/chatContextKeys.js';
 import { ChatConfiguration, ChatModeKind } from '../common/constants.js';
 import { IChatService } from '../common/chatService/chatService.js';
-import { ILanguageModelsService } from '../common/languageModels.js';
 import { registerChatDeveloperActions } from './actions/chatDeveloperActions.js';
 import { HoldToVoiceChatInChatViewAction, InlineVoiceChatAction, KeywordActivationContribution, QuickVoiceChatAction, ReadChatResponseAloud, StartVoiceChatAction, StopListeningAction, StopListeningAndSubmitAction, StopReadAloud, StopReadChatItemAloud, VoiceChatInChatViewAction } from './actions/voiceChatActions.js';
 import { NativeBuiltinToolsContribution } from './builtInTools/tools.js';
-import { ClaudeLanguageModelProvider } from './claudeLanguageModel.js';
 
 class ChatCommandLineHandler extends Disposable {
 
@@ -68,7 +65,7 @@ class ChatCommandLineHandler extends Disposable {
 		}
 
 		const trusted = await this.workspaceTrustRequestService.requestWorkspaceTrust({
-			message: localize('claudeWorkspaceTrust', "Claude AI features are currently only supported in trusted workspaces.")
+			message: localize('copilotWorkspaceTrust', "AI features are currently only supported in trusted workspaces.")
 		});
 
 		if (!trusted) {
@@ -204,25 +201,8 @@ registerAction2(StopReadAloud);
 
 registerChatDeveloperActions();
 
-// Claude Language Model Provider Registration
-class ClaudeLanguageModelContribution extends Disposable {
-	static readonly ID = 'workbench.contrib.claudeLanguageModel';
-
-	constructor(
-		@IInstantiationService instantiationService: IInstantiationService,
-		@ILanguageModelsService languageModelsService: ILanguageModelsService,
-	) {
-		super();
-
-		const provider = instantiationService.createInstance(ClaudeLanguageModelProvider);
-		this._register(provider);
-		this._register(languageModelsService.registerLanguageModelProvider('claude', provider));
-	}
-}
-
 registerWorkbenchContribution2(KeywordActivationContribution.ID, KeywordActivationContribution, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(NativeBuiltinToolsContribution.ID, NativeBuiltinToolsContribution, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(ChatCommandLineHandler.ID, ChatCommandLineHandler, WorkbenchPhase.BlockRestore);
 registerWorkbenchContribution2(ChatSuspendThrottlingHandler.ID, ChatSuspendThrottlingHandler, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(ChatLifecycleHandler.ID, ChatLifecycleHandler, WorkbenchPhase.AfterRestored);
-registerWorkbenchContribution2(ClaudeLanguageModelContribution.ID, ClaudeLanguageModelContribution, WorkbenchPhase.AfterRestored);

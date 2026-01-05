@@ -3,19 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-/**
- * 聊天服务核心接口模块
- *
- * 本文件定义了聊天服务的核心接口和数据类型：
- * - IChatService - 聊天服务主接口
- * - IChatRequest/IChatResponse - 请求和响应类型
- * - IChatProgress - 聊天进度类型（包括多种内容类型）
- * - IChatToolInvocation - 工具调用接口
- * - 各种聊天内容部分（markdown、代码、引用等）
- *
- * 这是聊天功能的核心服务定义文件
- */
-
 import { IAction } from '../../../../../base/common/actions.js';
 import { DeferredPromise } from '../../../../../base/common/async.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
@@ -44,25 +31,17 @@ import { IChatRequestVariableValue } from '../attachments/chatVariables.js';
 import { ChatAgentLocation } from '../constants.js';
 import { IPreparedToolInvocation, IToolConfirmationMessages, IToolResult, IToolResultInputOutputDetails, ToolDataSource } from '../tools/languageModelToolsService.js';
 
-/** 聊天请求接口 */
 export interface IChatRequest {
-	/** 用户消息 */
 	message: string;
-	/** 变量映射 */
 	variables: Record<string, IChatRequestVariableValue[]>;
 }
 
-/** 聊天错误级别枚举 */
 export enum ChatErrorLevel {
-	/** 信息 */
 	Info = 0,
-	/** 警告 */
 	Warning = 1,
-	/** 错误 */
 	Error = 2
 }
 
-/** 响应错误确认按钮 */
 export interface IChatResponseErrorDetailsConfirmationButton {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	data: any;
@@ -70,29 +49,18 @@ export interface IChatResponseErrorDetailsConfirmationButton {
 	isSecondary?: boolean;
 }
 
-/** 聊天响应错误详情 */
 export interface IChatResponseErrorDetails {
-	/** 错误消息 */
 	message: string;
-	/** 响应是否不完整 */
 	responseIsIncomplete?: boolean;
-	/** 响应是否被过滤 */
 	responseIsFiltered?: boolean;
-	/** 响应是否被删节 */
 	responseIsRedacted?: boolean;
-	/** 是否超出配额 */
 	isQuotaExceeded?: boolean;
-	/** 是否被限流 */
 	isRateLimited?: boolean;
-	/** 错误级别 */
 	level?: ChatErrorLevel;
-	/** 确认按钮列表 */
 	confirmationButtons?: IChatResponseErrorDetailsConfirmationButton[];
-	/** 错误代码 */
 	code?: string;
 }
 
-/** 文件树数据（用于响应进度） */
 export interface IChatResponseProgressFileTreeData {
 	label: string;
 	uri: URI;
@@ -100,17 +68,12 @@ export interface IChatResponseProgressFileTreeData {
 	children?: IChatResponseProgressFileTreeData[];
 }
 
-/** 文档上下文类型 - 用于跟踪引用的文档 */
 export type IDocumentContext = {
-	/** 文档URI */
 	uri: URI;
-	/** 文档版本 */
 	version: number;
-	/** 引用的范围列表 */
 	ranges: IRange[];
 };
 
-/** 类型守卫：检查是否为文档上下文 */
 export function isIDocumentContext(obj: unknown): obj is IDocumentContext {
 	return (
 		!!obj &&
@@ -121,9 +84,7 @@ export function isIDocumentContext(obj: unknown): obj is IDocumentContext {
 	);
 }
 
-/** 已使用的上下文接口 */
 export interface IChatUsedContext {
-	/** 引用的文档列表 */
 	documents: IDocumentContext[];
 	kind: 'usedContext';
 }
@@ -1043,106 +1004,77 @@ export interface IChatSendRequestOptions {
 
 }
 
-/** 聊天模型引用类型 */
 export type IChatModelReference = IReference<IChatModel>;
 
-/** 聊天服务装饰器 */
 export const IChatService = createDecorator<IChatService>('IChatService');
 
-/**
- * 聊天服务接口
- * 管理聊天会话的核心服务
- */
 export interface IChatService {
 	_serviceBrand: undefined;
-	/** 已转移的会话资源URI */
 	transferredSessionResource: URI | undefined;
 
-	/** 请求提交事件 */
 	readonly onDidSubmitRequest: Event<{ readonly chatSessionResource: URI }>;
 
-	/** 所有活动聊天模型的可观察对象 */
+	/**
+	 * An observable containing all live chat models.
+	 */
 	readonly chatModels: IObservable<Iterable<IChatModel>>;
 
-	/** 检查指定位置是否启用聊天 */
 	isEnabled(location: ChatAgentLocation): boolean;
-	/** 检查是否有会话 */
 	hasSessions(): boolean;
-	/** 启动新会话 */
 	startSession(location: ChatAgentLocation, options?: IChatSessionStartOptions): IChatModelReference;
 
-	/** 获取活动会话（不持有引用） */
+	/**
+	 * Get an active session without holding a reference to it.
+	 */
 	getSession(sessionResource: URI): IChatModel | undefined;
 
-	/** 获取活动会话的引用 */
+	/**
+	 * Acquire a reference to an active session.
+	 */
 	getActiveSessionReference(sessionResource: URI): IChatModelReference | undefined;
 
-	/** 获取或恢复会话 */
 	getOrRestoreSession(sessionResource: URI): Promise<IChatModelReference | undefined>;
-	/** 获取会话标题 */
 	getSessionTitle(sessionResource: URI): string | undefined;
-	/** 从内容加载会话 */
 	loadSessionFromContent(data: IExportableChatData | ISerializableChatData | URI): IChatModelReference | undefined;
-	/** 为资源加载会话 */
 	loadSessionForResource(resource: URI, location: ChatAgentLocation, token: CancellationToken): Promise<IChatModelReference | undefined>;
-	/** 编辑会话列表 */
 	readonly editingSessions: IChatEditingSession[];
-	/** 从内部URI获取聊天会话上下文 */
 	getChatSessionFromInternalUri(sessionResource: URI): IChatSessionContext | undefined;
 
-	/** 发送请求，返回请求是否被接受 */
+	/**
+	 * Returns whether the request was accepted.`
+	 */
 	sendRequest(sessionResource: URI, message: string, options?: IChatSendRequestOptions): Promise<IChatSendRequestData | undefined>;
 
-	/** 设置聊天模型的自定义标题 */
+	/**
+	 * Sets a custom title for a chat model.
+	 */
 	setTitle(sessionResource: URI, title: string): void;
-	/** 追加进度 */
 	appendProgress(request: IChatRequestModel, progress: IChatProgress): void;
-	/** 重新发送请求 */
 	resendRequest(request: IChatRequestModel, options?: IChatSendRequestOptions): Promise<void>;
-	/** 接管请求 */
 	adoptRequest(sessionResource: URI, request: IChatRequestModel): Promise<void>;
-	/** 移除请求 */
 	removeRequest(sessionResource: URI, requestId: string): Promise<void>;
-	/** 取消当前会话的请求 */
 	cancelCurrentRequestForSession(sessionResource: URI): void;
-	/** 添加完整请求 */
 	addCompleteRequest(sessionResource: URI, message: IParsedChatRequest | string, variableData: IChatRequestVariableData | undefined, attempt: number | undefined, response: IChatCompleteResponse): void;
-	/** 设置聊天会话标题 */
 	setChatSessionTitle(sessionResource: URI, title: string): void;
-	/** 获取本地会话历史 */
 	getLocalSessionHistory(): Promise<IChatDetail[]>;
-	/** 清除所有历史条目 */
 	clearAllHistoryEntries(): Promise<void>;
-	/** 移除历史条目 */
 	removeHistoryEntry(sessionResource: URI): Promise<void>;
-	/** 获取聊天存储文件夹 */
 	getChatStorageFolder(): URI;
-	/** 记录聊天索引 */
 	logChatIndex(): void;
-	/** 获取活动会话项 */
 	getLiveSessionItems(): Promise<IChatDetail[]>;
-	/** 获取历史会话项 */
 	getHistorySessionItems(): Promise<IChatDetail[]>;
-	/** 获取会话元数据 */
 	getMetadataForSession(sessionResource: URI): Promise<IChatDetail | undefined>;
 
-	/** 用户操作事件 */
 	readonly onDidPerformUserAction: Event<IChatUserActionEvent>;
-	/** 通知用户操作 */
 	notifyUserAction(event: IChatUserActionEvent): void;
-	/** 会话销毁事件 */
 	readonly onDidDisposeSession: Event<{ readonly sessionResource: URI[]; readonly reason: 'cleared' }>;
 
-	/** 转移聊天会话到其他工作区 */
 	transferChatSession(transferredSessionResource: URI, toWorkspace: URI): Promise<void>;
 
-	/** 激活默认代理 */
 	activateDefaultAgent(location: ChatAgentLocation): Promise<void>;
 
-	/** 是否启用edits2 */
 	readonly edits2Enabled: boolean;
 
-	/** 请求进行中的可观察对象 */
 	readonly requestInProgressObs: IObservable<boolean>;
 
 	/**

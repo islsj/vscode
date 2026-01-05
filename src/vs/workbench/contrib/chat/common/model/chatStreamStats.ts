@@ -3,57 +3,31 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-/**
- * 聊天流统计模块
- *
- * 本文件提供聊天响应流的统计跟踪：
- * - 估算文本加载速率
- * - 用于匹配渲染速率与模型生成速率
- * - 处理启动阶段和稳定阶段的不同计算逻辑
- */
-
 import { ILogService } from '../../../../../platform/log/common/log.js';
 
-/** 聊天流统计接口（公开） */
 export interface IChatStreamStats {
-	/** 估算的单词加载速率（单词/秒） */
 	impliedWordLoadRate: number;
-	/** 最后的单词数 */
 	lastWordCount: number;
 }
 
-/** 聊天流统计接口（内部） */
 export interface IChatStreamStatsInternal extends IChatStreamStats {
-	/** 总时间 */
 	totalTime: number;
-	/** 最后更新时间 */
 	lastUpdateTime: number;
-	/** 第一次Markdown时间 */
 	firstMarkdownTime: number | undefined;
-	/** 是否处于启动阶段 */
 	bootstrapActive: boolean;
-	/** 退出启动阶段时的单词数 */
 	wordCountAtBootstrapExit: number | undefined;
-	/** 有新单词的更新次数 */
 	updatesWithNewWords: number;
 }
 
-/** 流更新数据 */
 export interface IChatStreamUpdate {
 	totalWordCount: number;
 }
 
-/** 最小启动总时间 */
 const MIN_BOOTSTRAP_TOTAL_TIME = 250;
-/** 大块启动最小总时间 */
 const LARGE_BOOTSTRAP_MIN_TOTAL_TIME = 500;
-/** 最大间隔时间 */
 const MAX_INTERVAL_TIME = 250;
-/** 大块更新最大间隔时间 */
 const LARGE_UPDATE_MAX_INTERVAL_TIME = 1000;
-/** 大块单词数阈值 */
 const WORDS_FOR_LARGE_CHUNK = 10;
-/** 稳定速率所需的最小更新次数 */
 const MIN_UPDATES_FOR_STABLE_RATE = 2;
 
 /**

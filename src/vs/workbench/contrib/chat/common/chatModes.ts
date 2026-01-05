@@ -3,23 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-/**
- * 聊天模式服务模块
- *
- * 本文件定义了聊天模式的管理服务：
- * 1. IChatModeService - 模式服务接口
- * 2. ChatModeService - 模式服务实现
- * 3. IChatMode - 聊天模式接口
- * 4. BuiltinChatMode - 内置模式类
- * 5. CustomChatMode - 自定义模式类
- *
- * 聊天模式包括：
- * - Ask（询问模式）：探索和理解代码
- * - Edit（编辑模式）：编辑或重构选中的代码
- * - Agent（代理模式）：描述下一步要构建的内容
- * - 自定义模式：用户定义的模式
- */
-
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
@@ -39,52 +22,29 @@ import { ChatConfiguration, ChatModeKind } from './constants.js';
 import { IHandOff } from './promptSyntax/promptFileParser.js';
 import { ExtensionAgentSourceType, IAgentSource, ICustomAgent, IPromptsService, PromptsStorage } from './promptSyntax/service/promptsService.js';
 
-/** 聊天模式服务的依赖注入标识符 */
 export const IChatModeService = createDecorator<IChatModeService>('chatModeService');
-
-/**
- * 聊天模式服务接口
- * 管理内置和自定义聊天模式
- */
 export interface IChatModeService {
 	readonly _serviceBrand: undefined;
 
-	/** 模式变更事件 */
+	// TODO expose an observable list of modes
 	readonly onDidChangeChatModes: Event<void>;
-	/** 获取所有模式（内置和自定义） */
 	getModes(): { builtin: readonly IChatMode[]; custom: readonly IChatMode[] };
-	/** 根据ID查找模式 */
 	findModeById(id: string): IChatMode | undefined;
-	/** 根据名称查找模式 */
 	findModeByName(name: string): IChatMode | undefined;
 }
 
-/**
- * 聊天模式服务实现类
- * 管理内置模式和自定义模式的生命周期
- */
 export class ChatModeService extends Disposable implements IChatModeService {
 	declare readonly _serviceBrand: undefined;
 
-	/** 自定义模式存储键 */
 	private static readonly CUSTOM_MODES_STORAGE_KEY = 'chat.customModes';
 
-	/** 是否存在自定义模式的上下文键 */
 	private readonly hasCustomModes: IContextKey<boolean>;
-	/** 代理模式是否被策略禁用的上下文键 */
 	private readonly agentModeDisabledByPolicy: IContextKey<boolean>;
-	/** 自定义模式实例映射（URI -> 模式实例） */
 	private readonly _customModeInstances = new Map<string, CustomChatMode>();
 
-	/** 模式变更事件发射器 */
 	private readonly _onDidChangeChatModes = new Emitter<void>();
-	/** 模式变更事件 */
 	public readonly onDidChangeChatModes = this._onDidChangeChatModes.event;
 
-	/**
-	 * 构造函数
-	 * 初始化模式服务，加载缓存的自定义模式
-	 */
 	constructor(
 		@IPromptsService private readonly promptsService: IPromptsService,
 		@IChatAgentService private readonly chatAgentService: IChatAgentService,
@@ -95,25 +55,22 @@ export class ChatModeService extends Disposable implements IChatModeService {
 	) {
 		super();
 
-		// 绑定上下文键
 		this.hasCustomModes = ChatContextKeys.Modes.hasCustomChatModes.bindTo(contextKeyService);
 		this.agentModeDisabledByPolicy = ChatContextKeys.Modes.agentModeDisabledByPolicy.bindTo(contextKeyService);
 
-		// 初始化策略上下文键
+		// Initialize the policy context key
 		this.updateAgentModePolicyContextKey();
 
-		// 首先从存储加载缓存的模式
+		// Load cached modes from storage first
 		this.loadCachedModes();
 
-		// 刷新自定义提示模式
 		void this.refreshCustomPromptModes(true);
 		this._register(this.promptsService.onDidChangeCustomAgents(() => {
 			void this.refreshCustomPromptModes(true);
 		}));
-		// 保存状态时缓存模式
 		this._register(this.storageService.onWillSaveState(() => this.saveCachedModes()));
 
-		// 监听影响代理模式策略的配置变更
+		// Listen for configuration changes that affect agent mode policy
 		this._register(this.configurationService.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration(ChatConfiguration.AgentEnabled)) {
 				this.updateAgentModePolicyContextKey();
@@ -121,7 +78,7 @@ export class ChatModeService extends Disposable implements IChatModeService {
 			}
 		}));
 
-		// 监听代理变更以更新模式可用性
+		// Ideally we can get rid of the setting to disable agent mode?
 		let didHaveToolsAgent = this.chatAgentService.hasToolsAgent;
 		this._register(this.chatAgentService.onDidChangeAgents(() => {
 			if (didHaveToolsAgent !== this.chatAgentService.hasToolsAgent) {
@@ -131,7 +88,6 @@ export class ChatModeService extends Disposable implements IChatModeService {
 		}));
 	}
 
-	/** 从存储加载缓存的自定义模式 */
 	private loadCachedModes(): void {
 		try {
 			const cachedCustomModes = this.storageService.getObject(ChatModeService.CUSTOM_MODES_STORAGE_KEY, StorageScope.WORKSPACE);
@@ -143,7 +99,6 @@ export class ChatModeService extends Disposable implements IChatModeService {
 		}
 	}
 
-	/** 反序列化缓存的模式数据 */
 	private deserializeCachedModes(cachedCustomModes: unknown): void {
 		if (!Array.isArray(cachedCustomModes)) {
 			this.logService.error('Invalid cached custom modes data: expected array');
@@ -178,7 +133,6 @@ export class ChatModeService extends Disposable implements IChatModeService {
 		this.hasCustomModes.set(this._customModeInstances.size > 0);
 	}
 
-	/** 保存自定义模式到缓存 */
 	private saveCachedModes(): void {
 		try {
 			const modesToCache = Array.from(this._customModeInstances.values());
@@ -188,10 +142,6 @@ export class ChatModeService extends Disposable implements IChatModeService {
 		}
 	}
 
-	/**
-	 * 刷新自定义提示模式
-	 * @param fireChangeEvent 是否触发变更事件
-	 */
 	private async refreshCustomPromptModes(fireChangeEvent?: boolean): Promise<void> {
 		try {
 			const customModes = await this.promptsService.getCustomAgents(CancellationToken.None);
@@ -232,7 +182,6 @@ export class ChatModeService extends Disposable implements IChatModeService {
 		}
 	}
 
-	/** 获取所有模式（内置和自定义） */
 	getModes(): { builtin: readonly IChatMode[]; custom: readonly IChatMode[] } {
 		return {
 			builtin: this.getBuiltinModes(),
@@ -240,29 +189,23 @@ export class ChatModeService extends Disposable implements IChatModeService {
 		};
 	}
 
-	/** 根据ID查找模式 */
 	findModeById(id: string | ChatModeKind): IChatMode | undefined {
 		return this.getBuiltinModes().find(mode => mode.id === id) ?? this._customModeInstances.get(id);
 	}
 
-	/** 根据名称查找模式 */
 	findModeByName(name: string): IChatMode | undefined {
 		return this.getBuiltinModes().find(mode => mode.name.get() === name) ?? this.getCustomModes().find(mode => mode.name.get() === name);
 	}
 
-	/**
-	 * 获取内置模式列表
-	 * 根据代理可用性和策略决定显示哪些模式
-	 */
 	private getBuiltinModes(): IChatMode[] {
 		const builtinModes: IChatMode[] = [
 			ChatMode.Ask,
 		];
 
-		// 包含代理模式的条件：
-		// - 已启用（hasToolsAgent为true），或
-		// - 被策略禁用（显示带锁图标）
-		// 但如果用户通过设置手动禁用则隐藏
+		// Include Agent mode if:
+		// - It's enabled (hasToolsAgent is true), OR
+		// - It's disabled by policy (so we can show it with a lock icon)
+		// But hide it if the user manually disabled it via settings
 		if (this.chatAgentService.hasToolsAgent || this.isAgentModeDisabledByPolicy()) {
 			builtinModes.unshift(ChatMode.Agent);
 		}
@@ -270,122 +213,66 @@ export class ChatModeService extends Disposable implements IChatModeService {
 		return builtinModes;
 	}
 
-	/** 获取自定义模式列表 */
 	private getCustomModes(): IChatMode[] {
-		// 当代理模式启用或被策略禁用时显示自定义模式
+		// Show custom modes when agent mode is enabled OR when disabled by policy (to show them in the policy-managed group)
 		return this.chatAgentService.hasToolsAgent || this.isAgentModeDisabledByPolicy() ? Array.from(this._customModeInstances.values()) : [];
 	}
 
-	/** 更新代理模式策略上下文键 */
 	private updateAgentModePolicyContextKey(): void {
 		this.agentModeDisabledByPolicy.set(this.isAgentModeDisabledByPolicy());
 	}
 
-	/** 检查代理模式是否被策略禁用 */
 	private isAgentModeDisabledByPolicy(): boolean {
 		return this.configurationService.inspect<boolean>(ChatConfiguration.AgentEnabled).policyValue === false;
 	}
 }
 
-/**
- * 聊天模式数据接口
- * 用于序列化和存储模式信息
- */
 export interface IChatModeData {
-	/** 模式唯一标识符 */
 	readonly id: string;
-	/** 模式名称 */
 	readonly name: string;
-	/** 模式描述 */
 	readonly description?: string;
-	/** 模式类型（Ask/Edit/Agent） */
 	readonly kind: ChatModeKind;
-	/** 自定义工具列表 */
 	readonly customTools?: readonly string[];
-	/** 指定的模型 */
 	readonly model?: string;
-	/** 参数提示 */
 	readonly argumentHint?: string;
-	/** 模式指令 */
 	readonly modeInstructions?: IChatModeInstructions;
-	/** @deprecated 使用modeInstructions替代 */
-	readonly body?: string;
-	/** 移交配置 */
+	readonly body?: string; /* deprecated */
 	readonly handOffs?: readonly IHandOff[];
-	/** 模式定义文件URI */
 	readonly uri?: URI;
-	/** 来源信息 */
 	readonly source?: IChatModeSourceData;
-	/** 目标 */
 	readonly target?: string;
-	/** 是否推断 */
 	readonly infer?: boolean;
 }
 
-/**
- * 聊天模式接口
- * 定义聊天模式的运行时表示
- */
 export interface IChatMode {
-	/** 模式唯一标识符 */
 	readonly id: string;
-	/** 模式名称（可观察） */
 	readonly name: IObservable<string>;
-	/** 模式标签（可观察） */
 	readonly label: IObservable<string>;
-	/** 模式描述（可观察） */
 	readonly description: IObservable<string | undefined>;
-	/** 是否为内置模式 */
 	readonly isBuiltin: boolean;
-	/** 模式类型 */
 	readonly kind: ChatModeKind;
-	/** 自定义工具列表（可观察） */
 	readonly customTools?: IObservable<readonly string[] | undefined>;
-	/** 移交配置（可观察） */
 	readonly handOffs?: IObservable<readonly IHandOff[] | undefined>;
-	/** 指定的模型（可观察） */
 	readonly model?: IObservable<string | undefined>;
-	/** 参数提示（可观察） */
 	readonly argumentHint?: IObservable<string | undefined>;
-	/** 模式指令（可观察） */
 	readonly modeInstructions?: IObservable<IChatModeInstructions>;
-	/** 模式定义文件URI（可观察） */
 	readonly uri?: IObservable<URI>;
-	/** 来源信息 */
 	readonly source?: IAgentSource;
-	/** 目标（可观察） */
 	readonly target?: IObservable<string | undefined>;
-	/** 是否推断（可观察） */
 	readonly infer?: IObservable<boolean | undefined>;
 }
 
-/**
- * 变量引用接口
- * 表示指令中的变量引用
- */
 export interface IVariableReference {
-	/** 变量名称 */
 	readonly name: string;
-	/** 变量在文本中的范围 */
 	readonly range: IOffsetRange;
 }
 
-/**
- * 聊天模式指令接口
- * 包含模式的系统指令和工具引用
- */
 export interface IChatModeInstructions {
-	/** 指令内容 */
 	readonly content: string;
-	/** 工具引用列表 */
 	readonly toolReferences: readonly IVariableReference[];
-	/** 元数据 */
 	readonly metadata?: Record<string, boolean | string | number>;
 }
 
-/**
- * 类型守卫：检查数据是否为有效的缓存模式数据
- */
 function isCachedChatModeData(data: unknown): data is IChatModeData {
 	if (typeof data !== 'object' || data === null) {
 		return false;
@@ -407,10 +294,6 @@ function isCachedChatModeData(data: unknown): data is IChatModeData {
 		(mode.infer === undefined || typeof mode.infer === 'boolean');
 }
 
-/**
- * 自定义聊天模式类
- * 表示用户通过.prompt文件定义的自定义模式
- */
 export class CustomChatMode implements IChatMode {
 	private readonly _nameObservable: ISettableObservable<string>;
 	private readonly _descriptionObservable: ISettableObservable<string | undefined>;
@@ -570,24 +453,11 @@ function reviveChatModeSource(data: IChatModeSourceData | undefined): IAgentSour
 	return { storage: data.storage };
 }
 
-/**
- * 内置聊天模式类
- * 表示系统预定义的模式（Ask、Edit、Agent）
- */
 export class BuiltinChatMode implements IChatMode {
-	/** 模式名称 */
 	public readonly name: IObservable<string>;
-	/** 模式标签 */
 	public readonly label: IObservable<string>;
-	/** 模式描述 */
 	public readonly description: IObservable<string>;
 
-	/**
-	 * 构造函数
-	 * @param kind 模式类型
-	 * @param label 显示标签
-	 * @param description 描述文本
-	 */
 	constructor(
 		public readonly kind: ChatModeKind,
 		label: string,
@@ -598,22 +468,22 @@ export class BuiltinChatMode implements IChatMode {
 		this.description = observableValue('description', description);
 	}
 
-	/** 是否为内置模式 */
 	public get isBuiltin(): boolean {
 		return isBuiltinChatMode(this);
 	}
 
-	/** 模式ID（等同于kind） */
 	get id(): string {
+		// Need a differentiator?
 		return this.kind;
 	}
 
-	/** 目标（内置模式返回undefined） */
 	get target(): IObservable<string | undefined> {
 		return observableValue('target', undefined);
 	}
 
-	/** 序列化为JSON（getter不会被JSON.stringify处理） */
+	/**
+	 * Getters are not json-stringified
+	 */
 	toJSON(): IChatModeData {
 		return {
 			id: this.id,
@@ -624,24 +494,12 @@ export class BuiltinChatMode implements IChatMode {
 	}
 }
 
-/**
- * ChatMode命名空间
- * 包含所有内置聊天模式的单例实例
- */
 export namespace ChatMode {
-	/** 询问模式：探索和理解代码 */
 	export const Ask = new BuiltinChatMode(ChatModeKind.Ask, 'Ask', localize('chatDescription', "Explore and understand your code"));
-	/** 编辑模式：编辑或重构选中的代码 */
 	export const Edit = new BuiltinChatMode(ChatModeKind.Edit, 'Edit', localize('editsDescription', "Edit or refactor selected code"));
-	/** 代理模式：描述下一步要构建的内容 */
 	export const Agent = new BuiltinChatMode(ChatModeKind.Agent, 'Agent', localize('agentDescription', "Describe what to build next"));
 }
 
-/**
- * 检查模式是否为内置模式
- * @param mode 要检查的模式
- * @returns 是否为Ask、Edit或Agent模式
- */
 export function isBuiltinChatMode(mode: IChatMode): boolean {
 	return mode.id === ChatMode.Ask.id ||
 		mode.id === ChatMode.Edit.id ||

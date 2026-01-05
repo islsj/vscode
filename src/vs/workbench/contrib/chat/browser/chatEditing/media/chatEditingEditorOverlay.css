@@ -7,7 +7,7 @@
 	padding: 2px;
 	color: var(--vscode-button-foreground);
 	background-color: var(--vscode-button-background);
-	border-radius: 4px;
+	border-radius: 2px;
 	border: 1px solid var(--vscode-contrastBorder);
 	display: flex;
 	align-items: center;
@@ -56,7 +56,7 @@
 .chat-editor-overlay-widget .action-item > .action-label {
 	padding: 5px;
 	font-size: 12px;
-	border-radius: 4px; /* same as overlay widget */
+	border-radius: 2px; /* same as overlay widget */
 }
 
 
@@ -86,7 +86,7 @@
 }
 
 .chat-diff-change-content-widget .action-item > .action-label {
-	border-radius: 4px; /* same as overlay widget */
+	border-radius: 2px; /* same as overlay widget */
 }
 
 

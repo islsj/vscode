@@ -3,20 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-/**
- * 聊天解析器类型模块
- *
- * 本文件定义了聊天请求解析相关的类型：
- * - IParsedChatRequest - 解析后的聊天请求
- * - IParsedChatRequestPart - 请求部分基接口
- * - ChatRequestTextPart - 文本部分
- * - ChatRequestAgentPart - 代理引用部分（@agent）
- * - ChatRequestToolPart - 工具引用部分（#tool）
- * - ChatRequestSlashCommandPart - 斜杠命令部分（/command）
- *
- * 这些类型用于解析用户输入的聊天消息
- */
-
 import { revive } from '../../../../../base/common/marshalling.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { IOffsetRange, OffsetRange } from '../../../../../editor/common/core/ranges/offsetRange.js';
@@ -28,31 +14,22 @@ import { ChatAgentLocation } from '../constants.js';
 import { IToolData } from '../tools/languageModelToolsService.js';
 import { IChatRequestToolEntry, IChatRequestToolSetEntry, IChatRequestVariableEntry, IDiagnosticVariableEntryFilterData } from '../attachments/chatVariableEntries.js';
 
-// 这些类型放在单独文件中以避免与解析器依赖的循环依赖
+// These are in a separate file to avoid circular dependencies with the dependencies of the parser
 
-/** 解析后的聊天请求接口 */
 export interface IParsedChatRequest {
-	/** 请求部分列表 */
 	readonly parts: ReadonlyArray<IParsedChatRequestPart>;
-	/** 原始文本 */
 	readonly text: string;
 }
 
-/** 解析后的聊天请求部分基接口 */
 export interface IParsedChatRequestPart {
-	/** 部分类型（用于序列化） */
-	readonly kind: string;
-	/** 偏移范围 */
+	readonly kind: string; // for serialization
 	readonly range: IOffsetRange;
-	/** 编辑器范围 */
 	readonly editorRange: IRange;
-	/** 原始文本 */
 	readonly text: string;
-	/** 发送给代理的提示文本 */
+	/** How this part is represented in the prompt going to the agent */
 	readonly promptText: string;
 }
 
-/** 获取提示文本及与原始文本的差异 */
 export function getPromptText(request: IParsedChatRequest): { message: string; diff: number } {
 	const message = request.parts.map(r => r.promptText).join('').trimStart();
 	const diff = request.text.length - message.length;
@@ -60,7 +37,6 @@ export function getPromptText(request: IParsedChatRequest): { message: string; d
 	return { message, diff };
 }
 
-/** 文本部分 - 普通文本内容 */
 export class ChatRequestTextPart implements IParsedChatRequestPart {
 	static readonly Kind = 'text';
 	readonly kind = ChatRequestTextPart.Kind;
@@ -71,17 +47,14 @@ export class ChatRequestTextPart implements IParsedChatRequestPart {
 	}
 }
 
-// 注意：这些前导符也在解析器的正则表达式中使用
-/** 变量前导符 */
+// warning, these also show up in a regex in the parser
 export const chatVariableLeader = '#';
-/** 代理前导符 */
 export const chatAgentLeader = '@';
-/** 子命令前导符 */
 export const chatSubcommandLeader = '/';
 
 /**
- * 静态变量调用部分
- * @deprecated 保留用于向后兼容旧的持久化聊天请求
+ * An invocation of a static variable that can be resolved by the variable service
+ * @deprecated, but kept for backwards compatibility with old persisted chat requests
  */
 class ChatRequestVariablePart implements IParsedChatRequestPart {
 	static readonly Kind = 'var';
@@ -98,7 +71,9 @@ class ChatRequestVariablePart implements IParsedChatRequestPart {
 	}
 }
 
-/** 工具调用部分 - 引用AI工具（#tool） */
+/**
+ * An invocation of a tool
+ */
 export class ChatRequestToolPart implements IParsedChatRequestPart {
 	static readonly Kind = 'tool';
 	readonly kind = ChatRequestToolPart.Kind;
@@ -112,13 +87,14 @@ export class ChatRequestToolPart implements IParsedChatRequestPart {
 		return this.text;
 	}
 
-	/** 转换为变量条目 */
 	toVariableEntry(): IChatRequestToolEntry {
 		return { kind: 'tool', id: this.toolId, name: this.toolName, range: this.range, value: undefined, icon: ThemeIcon.isThemeIcon(this.icon) ? this.icon : undefined, fullName: this.displayName };
 	}
 }
 
-/** 工具集调用部分 - 引用一组AI工具 */
+/**
+ * An invocation of a tool
+ */
 export class ChatRequestToolSetPart implements IParsedChatRequestPart {
 	static readonly Kind = 'toolset';
 	readonly kind = ChatRequestToolSetPart.Kind;

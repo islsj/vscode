@@ -543,8 +543,10 @@ class GitBlameEditorDecoration implements HoverProvider {
 	constructor(private readonly _controller: GitBlameController) {
 		this._decoration = window.createTextEditorDecorationType({
 			after: {
-				color: new ThemeColor('git.blame.editorDecorationForeground')
-			}
+				color: new ThemeColor('git.blame.editorDecorationForeground'),
+				fontStyle: 'normal'
+			},
+			opacity: '0.4'
 		});
 		this._disposables.push(this._decoration);
 

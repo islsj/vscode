@@ -47,7 +47,7 @@ export enum ThemeSettingDefaults {
 	COLOR_THEME_DARK_OLD = 'Default Dark+',
 	COLOR_THEME_LIGHT_OLD = 'Default Light+',
 
-	FILE_ICON_THEME = 'vs-seti',
+	FILE_ICON_THEME = 'material-icon-theme',
 	PRODUCT_ICON_THEME = 'Default',
 }
 

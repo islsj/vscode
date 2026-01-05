@@ -3881,12 +3881,12 @@
         },
         "git.blame.editorDecoration.enabled": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "markdownDescription": "%config.blameEditorDecoration.enabled%"
         },
         "git.blame.editorDecoration.template": {
           "type": "string",
-          "default": "${subject}, ${authorName} (${authorDateAgo})",
+          "default": "${authorName}, ${authorDateAgo} • ${subject}",
           "markdownDescription": "%config.blameEditorDecoration.template%"
         },
         "git.blame.editorDecoration.disableHover": {
