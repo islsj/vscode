@@ -2,42 +2,124 @@
  *  Copyright (c) Microsoft Corporation. All rights reserved.
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
+
+/**
+ * ============================================================================
+ * chatContext.ts - 聊天上下文贡献模块
+ * ============================================================================
+ *
+ * 【文件用途】
+ * 本文件定义了聊天的"原生"上下文选择器项。
+ * 这些是用户在聊天输入时可以附加的上下文类型。
+ *
+ * 【核心功能】
+ * 1. ChatContextContributions - 注册所有原生上下文选择器
+ * 2. ToolsContextPickerPick - 工具选择器（选择可用的 AI 工具）
+ * 3. OpenEditorContextValuePick - 打开的编辑器作为上下文
+ * 4. RelatedFilesContextPickerPick - 相关文件选择器
+ * 5. ClipboardImageContextValuePick - 剪贴板图片作为上下文
+ * 6. ScreenshotContextValuePick - 截图作为上下文
+ * 7. TerminalContext - 终端命令和输出作为上下文
+ *
+ * 【上下文类型】
+ * - valuePick: 直接产生值的选择项（如截图、剪贴板图片）
+ * - pickerPick: 打开子选择器的选择项（如工具、相关文件）
+ *
+ * 【学习要点】
+ * 1. 如何使用 IChatContextPickService 注册上下文项
+ * 2. 如何区分 valuePick 和 pickerPick
+ * 3. 如何处理不同类型的附件（文件、图片、工具等）
+ */
+
+// ============================================================================
+// 导入依赖 - Import Dependencies
+// ============================================================================
+
+// CancellationToken: 取消令牌
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
+// Codicon: VS Code 图标库
 import { Codicon } from '../../../../../base/common/codicons.js';
+// Disposable/DisposableStore: 资源管理
 import { Disposable, DisposableStore } from '../../../../../base/common/lifecycle.js';
+// isElectron: 判断是否在 Electron 环境（桌面版）
 import { isElectron } from '../../../../../base/common/platform.js';
+// dirname: 获取目录路径
 import { dirname } from '../../../../../base/common/resources.js';
+// ThemeIcon: 主题图标
 import { ThemeIcon } from '../../../../../base/common/themables.js';
+// localize: 国际化函数
 import { localize } from '../../../../../nls.js';
+// IClipboardService: 剪贴板服务
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
+// IInstantiationService: 实例化服务
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+// ILabelService: 标签服务（格式化路径显示）
 import { ILabelService } from '../../../../../platform/label/common/label.js';
+// IQuickPickSeparator: 快速选择器分隔符
 import { IQuickPickSeparator } from '../../../../../platform/quickinput/common/quickInput.js';
+// IWorkbenchContribution: 工作台贡献点接口
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
+// EditorResourceAccessor: 编辑器资源访问器
 import { EditorResourceAccessor, SideBySideEditor } from '../../../../common/editor.js';
+// DiffEditorInput: 差异编辑器输入
 import { DiffEditorInput } from '../../../../common/editor/diffEditorInput.js';
+// IEditorService: 编辑器服务
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
+// IHostService: 主机服务（截图等）
 import { IHostService } from '../../../../services/host/browser/host.js';
+// UntitledTextEditorInput: 未命名文本编辑器输入
 import { UntitledTextEditorInput } from '../../../../services/untitled/common/untitledTextEditorInput.js';
+// FileEditorInput: 文件编辑器输入
 import { FileEditorInput } from '../../../files/browser/editors/fileEditorInput.js';
+// NotebookEditorInput: 笔记本编辑器输入
 import { NotebookEditorInput } from '../../../notebook/common/notebookEditorInput.js';
+// 上下文选择器服务和接口
 import { IChatContextPickService, IChatContextValueItem, IChatContextPickerItem, IChatContextPickerPickItem, IChatContextPicker } from '../attachments/chatContextPickService.js';
+// 聊天编辑服务
 import { IChatEditingService } from '../../common/editing/chatEditingService.js';
+// 聊天变量条目相关类型
 import { IChatRequestToolEntry, IChatRequestToolSetEntry, IChatRequestVariableEntry, IImageVariableEntry, OmittedState, toToolSetVariableEntry, toToolVariableEntry } from '../../common/attachments/chatVariableEntries.js';
+// 工具数据源和工具集
 import { ToolDataSource, ToolSet } from '../../common/tools/languageModelToolsService.js';
+// 聊天小部件接口
 import { IChatWidget } from '../chat.js';
+// 图片处理工具
 import { imageToHash, isImage } from '../widget/input/editor/chatPasteProviders.js';
+// 截图转换工具
 import { convertBufferToScreenshotVariable } from '../attachments/chatScreenshotContext.js';
+// 指令选择器
 import { ChatInstructionsPickerPick } from '../promptSyntax/attachInstructionsAction.js';
+// 终端服务
 import { ITerminalService } from '../../../terminal/browser/terminal.js';
+// URI 类
 import { URI } from '../../../../../base/common/uri.js';
+// 终端命令和能力
 import { ITerminalCommand, TerminalCapability } from '../../../../../platform/terminal/common/capabilities/capabilities.js';
 
 
+// ============================================================================
+// 工作台贡献类 - Workbench Contribution Class
+// ============================================================================
+
+/**
+ * ChatContextContributions - 聊天上下文贡献
+ *
+ * 【功能说明】
+ * 这是一个工作台贡献，在 VS Code 启动时注册所有原生上下文选择器项。
+ * 这些项会出现在用户点击附加上下文按钮时显示的选择器中。
+ *
+ * 【注意】
+ * 这里只注册"原生"的上下文项。
+ * 特定功能区域的上下文（如笔记本、问题等）应由各自的功能区域贡献。
+ */
 export class ChatContextContributions extends Disposable implements IWorkbenchContribution {
 
+	// 贡献的唯一标识符
 	static readonly ID = 'chat.contextContributions';
 
+	/**
+	 * 构造函数 - 注册所有原生上下文选择器项
+	 */
 	constructor(
 		@IInstantiationService instantiationService: IInstantiationService,
 		@IChatContextPickService contextPickService: IChatContextPickService,
@@ -45,18 +127,22 @@ export class ChatContextContributions extends Disposable implements IWorkbenchCo
 		super();
 
 		// ###############################################################################################
-		//
-		// Default context picks/values which are "native" to chat. This is NOT the complete list
-		// and feature area specific context, like for notebooks, problems, etc, should be contributed
-		// by the feature area.
-		//
+		// 注册原生上下文选择器项
+		// 这些是聊天功能的"原生"上下文，不是完整列表
+		// 特定功能区域的上下文（如笔记本、问题等）应由各自的功能区域贡献
 		// ###############################################################################################
 
+		// 工具选择器 - 选择要使用的 AI 工具
 		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(ToolsContextPickerPick)));
+		// 指令选择器 - 选择提示文件/指令
 		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(ChatInstructionsPickerPick)));
+		// 打开的编辑器 - 将所有打开的编辑器作为上下文
 		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(OpenEditorContextValuePick)));
+		// 相关文件选择器 - 智能推荐相关文件
 		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(RelatedFilesContextPickerPick)));
+		// 剪贴板图片 - 从剪贴板粘贴图片
 		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(ClipboardImageContextValuePick)));
+		// 截图 - 截取屏幕作为上下文
 		this._store.add(contextPickService.registerChatContextItem(instantiationService.createInstance(ScreenshotContextValuePick)));
 	}
 }

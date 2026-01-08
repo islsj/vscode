@@ -42,6 +42,7 @@ export interface IGenericChatRequestVariableEntry extends IBaseChatRequestVariab
 
 export interface IChatRequestDirectoryEntry extends IBaseChatRequestVariableEntry {
 	kind: 'directory';
+	folderContents?: string;
 }
 
 export interface IChatRequestFileEntry extends IBaseChatRequestVariableEntry {

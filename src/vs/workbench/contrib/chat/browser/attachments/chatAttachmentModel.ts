@@ -3,6 +3,34 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * Chat 附件模型模块
+ *
+ * 本文件实现聊天附件的数据管理，包括：
+ *
+ * 1. ChatAttachmentModel - 附件数据模型
+ *    - 管理当前聊天会话的所有附件
+ *    - 支持文件、图片、文件夹等类型
+ *    - 监听文件变化自动更新
+ *
+ * 附件类型（IChatRequestVariableEntry.kind）：
+ * - 'file' - 普通文件
+ * - 'image' - 图片文件（会转为 base64）
+ * - 'directory' - 文件夹
+ * - 'symbol' - 代码符号
+ * - 'tool' - 工具引用
+ *
+ * 主要方法：
+ * - addFile(uri) - 添加文件附件
+ * - addFolder(uri) - 添加文件夹
+ * - addContext(entry) - 添加任意类型附件
+ * - clear() - 清空所有附件
+ * - delete(id) - 删除指定附件
+ *
+ * 事件：
+ * - onDidChange - 附件列表变化时触发
+ */
+
 import { URI } from '../../../../../base/common/uri.js';
 import { Emitter } from '../../../../../base/common/event.js';
 import { basename } from '../../../../../base/common/resources.js';

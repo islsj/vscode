@@ -3,27 +3,87 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * ============================================================================
+ * chatConfirmationWidget.ts - 聊天确认小部件
+ * ============================================================================
+ *
+ * 【文件用途】
+ * 本文件定义了聊天中使用的确认对话框小部件。
+ * 这些小部件用于向用户展示需要确认的操作，包含标题、消息和操作按钮。
+ *
+ * 【核心组件】
+ * 1. ChatQueryTitlePart - 查询标题部件（渲染标题和副标题）
+ * 2. BaseSimpleChatConfirmationWidget - 简单确认小部件基类
+ * 3. SimpleChatConfirmationWidget - 简单确认小部件（已弃用）
+ * 4. BaseChatConfirmationWidget - 确认小部件基类
+ * 5. ChatConfirmationWidget - 标准确认小部件
+ * 6. ChatCustomConfirmationWidget - 自定义确认小部件
+ *
+ * 【UI 结构】
+ * ┌─────────────────────────────────────────┐
+ * │ 🔹 标题                        [工具栏] │
+ * │ 副标题（可选）                          │
+ * ├─────────────────────────────────────────┤
+ * │ 消息内容（支持 Markdown）               │
+ * ├─────────────────────────────────────────┤
+ * │ [主按钮]  [次按钮]  [更多...]           │
+ * └─────────────────────────────────────────┘
+ *
+ * 【学习要点】
+ * 1. 如何创建复杂的对话框 UI
+ * 2. 如何处理多按钮和下拉按钮
+ * 3. 如何集成工具栏菜单
+ * 4. 如何使用上下文键覆盖
+ */
+
+// ============================================================================
+// 导入依赖 - Import Dependencies
+// ============================================================================
+
+// dom: DOM 操作工具
 import * as dom from '../../../../../../base/browser/dom.js';
+// IRenderedMarkdown: 渲染后的 Markdown 接口
 import { IRenderedMarkdown } from '../../../../../../base/browser/markdownRenderer.js';
+// 按钮相关组件
 import { Button, ButtonWithDropdown, IButton, IButtonOptions } from '../../../../../../base/browser/ui/button/button.js';
+// Action/Separator: 操作和分隔符
 import { Action, Separator } from '../../../../../../base/common/actions.js';
+// Emitter/Event: 事件系统
 import { Emitter, Event } from '../../../../../../base/common/event.js';
+// IMarkdownString: Markdown 字符串接口
 import { IMarkdownString, MarkdownString } from '../../../../../../base/common/htmlContent.js';
+// Disposable: 资源释放基类
 import { Disposable, MutableDisposable } from '../../../../../../base/common/lifecycle.js';
+// ThemeIcon: 主题图标类型
 import type { ThemeIcon } from '../../../../../../base/common/themables.js';
+// localize: 国际化函数
 import { localize } from '../../../../../../nls.js';
+// MenuWorkbenchToolBar: 菜单工具栏
 import { MenuWorkbenchToolBar } from '../../../../../../platform/actions/browser/toolbar.js';
+// MenuId: 菜单 ID
 import { MenuId } from '../../../../../../platform/actions/common/actions.js';
+// IContextKeyService: 上下文键服务
 import { IContextKeyService } from '../../../../../../platform/contextkey/common/contextkey.js';
+// IContextMenuService: 上下文菜单服务
 import { IContextMenuService } from '../../../../../../platform/contextview/browser/contextView.js';
+// IInstantiationService: 实例化服务
 import { IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
+// ServiceCollection: 服务集合
 import { ServiceCollection } from '../../../../../../platform/instantiation/common/serviceCollection.js';
+// IMarkdownRendererService: Markdown 渲染服务
 import { IMarkdownRendererService } from '../../../../../../platform/markdown/browser/markdownRenderer.js';
+// defaultButtonStyles: 默认按钮样式
 import { defaultButtonStyles } from '../../../../../../platform/theme/browser/defaultStyles.js';
+// renderFileWidgets: 渲染文件小部件
 import { renderFileWidgets } from './chatInlineAnchorWidget.js';
+// IChatContentPartRenderContext: 渲染上下文
 import { IChatContentPartRenderContext } from './chatContentParts.js';
+// IChatMarkdownAnchorService: Markdown 锚点服务
 import { IChatMarkdownAnchorService } from './chatMarkdownAnchorService.js';
+// ChatMarkdownContentPart: Markdown 内容部件
 import { ChatMarkdownContentPart, IChatMarkdownContentPartOptions } from './chatMarkdownContentPart.js';
+// CSS 样式
 import './media/chatConfirmationWidget.css';
 
 export interface IChatConfirmationButton<T> {

@@ -3,6 +3,34 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * Chat Editing Service 实现模块
+ *
+ * 本文件实现代码编辑会话服务，是 Agent Edit 模式的核心：
+ *
+ * 1. ChatEditingService - 编辑服务主类
+ *    - 管理所有编辑会话（ChatEditingSession）
+ *    - 协调文件修改的应用和撤销
+ *    - 提供多文件 Diff 视图
+ *
+ * 2. 编辑会话生命周期
+ *    - 创建：当用户使用 Edit/Agent 模式时
+ *    - 活动：AI 正在修改文件
+ *    - 完成：用户接受或拒绝更改
+ *
+ * 3. 文件修改追踪
+ *    - IModifiedFileEntry - 单个文件的修改记录
+ *    - ModifiedFileEntryState - 修改状态（Modified/Accepted/Rejected）
+ *
+ * 4. 装饰器提供
+ *    - ChatDecorationsProvider - 在文件树中显示修改标记
+ *
+ * 关键概念：
+ * - Streaming Edits: AI 流式返回的编辑操作
+ * - Checkpoint: 编辑会话的快照，支持撤销/重做
+ * - Multi-Diff View: 同时查看多个文件的修改
+ */
+
 import { coalesce, compareBy, delta } from '../../../../../base/common/arrays.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../../base/common/codicons.js';

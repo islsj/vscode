@@ -3,6 +3,39 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * Chat 输入区域组件模块
+ *
+ * 本文件实现聊天界面的输入区域，包括：
+ *
+ * 1. ChatInputPart - 主输入组件
+ *    - 输入框（基于 Monaco Editor）
+ *    - 附件显示区域
+ *    - 发送按钮和工具栏
+ *    - 模式选择器（Ask/Edit/Agent）
+ *
+ * 组件结构：
+ * ┌─────────────────────────────────────────────┐
+ * │  ChatInputPart                              │
+ * │  ├─ attachedContextContainer                │ ← 附件显示区
+ * │  │   └─ ImplicitContextAttachmentWidget     │
+ * │  ├─ inputContainer                          │ ← 输入框容器
+ * │  │   └─ CodeEditorWidget                    │   └─ Monaco 编辑器
+ * │  ├─ inputActionsContainer                   │ ← 工具栏
+ * │  │   ├─ ModeSelector                        │   ├─ 模式选择
+ * │  │   ├─ AttachButton                        │   ├─ 附件按钮
+ * │  │   └─ SendButton                          │   └─ 发送按钮
+ * │  └─ followupsContainer                      │ ← 跟进建议
+ * └─────────────────────────────────────────────┘
+ *
+ * 关键功能：
+ * - 历史记录导航（上下键）
+ * - 自动补全（@mentions, /commands）
+ * - 附件拖放上传
+ * - 多行输入支持
+ * - 输入框高度自适应
+ */
+
 import * as dom from '../../../../../../base/browser/dom.js';
 import { addDisposableListener } from '../../../../../../base/browser/dom.js';
 import { DEFAULT_FONT_FAMILY } from '../../../../../../base/browser/fonts.js';
@@ -154,207 +187,327 @@ const emptyInputState = observableMemento<IChatModelInputState | undefined>({
 	fromStorage: JSON.parse,
 });
 
+/**
+ * 聊天输入区域组件
+ * 负责管理聊天界面的输入框、附件、工具栏等功能
+ * 继承自 Disposable 以支持资源清理，实现 IHistoryNavigationWidget 以支持历史记录导航
+ */
 export class ChatInputPart extends Disposable implements IHistoryNavigationWidget {
+	// 静态计数器，用于生成唯一的输入 URI
 	private static _counter = 0;
 
+	// 工作集是否折叠的可观察状态
 	private _workingSetCollapsed = observableValue('chatInputPart.workingSetCollapsed', true);
+	// 待办事项列表组件（用于编辑模式下的任务列表）
 	private readonly _chatInputTodoListWidget = this._register(new MutableDisposable<ChatTodoListWidget>());
+	// 编辑待办事项的可释放资源存储
 	private readonly _chatEditingTodosDisposables = this._register(new DisposableStore());
+	// 上一次编辑会话的资源 URI
 	private _lastEditingSessionResource: URI | undefined;
 
+	// ==================== 事件发射器 ====================
+	// 输入状态加载完成事件
 	private _onDidLoadInputState: Emitter<void> = this._register(new Emitter());
 	readonly onDidLoadInputState: Event<void> = this._onDidLoadInputState.event;
 
+	// 高度变化事件（用于动态调整布局）
 	private _onDidChangeHeight = this._register(new Emitter<void>());
 	readonly onDidChangeHeight: Event<void> = this._onDidChangeHeight.event;
 
+	// 获得焦点事件
 	private _onDidFocus = this._register(new Emitter<void>());
 	readonly onDidFocus: Event<void> = this._onDidFocus.event;
 
+	// 失去焦点事件
 	private _onDidBlur = this._register(new Emitter<void>());
 	readonly onDidBlur: Event<void> = this._onDidBlur.event;
 
+	// 上下文变化事件（附件添加/移除时触发）
 	private _onDidChangeContext = this._register(new Emitter<{ removed?: IChatRequestVariableEntry[]; added?: IChatRequestVariableEntry[] }>());
 	readonly onDidChangeContext: Event<{ removed?: IChatRequestVariableEntry[]; added?: IChatRequestVariableEntry[] }> = this._onDidChangeContext.event;
 
+	// 接受跟进建议事件
 	private _onDidAcceptFollowup = this._register(new Emitter<{ followup: IChatFollowup; response: IChatResponseViewModel | undefined }>());
 	readonly onDidAcceptFollowup: Event<{ followup: IChatFollowup; response: IChatResponseViewModel | undefined }> = this._onDidAcceptFollowup.event;
 
+	// 点击遮罩层事件
 	private _onDidClickOverlay = this._register(new Emitter<void>());
 	readonly onDidClickOverlay: Event<void> = this._onDidClickOverlay.event;
 
+	// ==================== 附件和工具模型 ====================
+	// 附件模型，管理用户添加的文件、图片等附件
 	private readonly _attachmentModel: ChatAttachmentModel;
+	// 关联的聊天组件引用
 	private _widget?: IChatWidget;
+	// 获取附件模型的公开访问器
 	public get attachmentModel(): ChatAttachmentModel {
 		return this._attachmentModel;
 	}
 
+	// 选中的工具模型，管理用户选择的 AI 工具
 	readonly selectedToolsModel: ChatSelectedTools;
 
+	/**
+	 * 获取用户显式添加的上下文（附件）
+	 * @param sessionResource 会话资源 URI
+	 * @returns 包含所有附件和工作区上下文项的变量集合
+	 */
 	public getAttachedContext(sessionResource: URI) {
+		// 创建新的变量集合
 		const contextArr = new ChatRequestVariableSet();
+		// 添加用户附件和工作区上下文项
 		contextArr.add(...this.attachmentModel.attachments, ...this.chatContextService.getWorkspaceContextItems());
 		return contextArr;
 	}
 
+	/**
+	 * 获取显式附件和隐式上下文的组合
+	 * 隐式上下文包括当前编辑器内容、选中文本等
+	 * @param sessionResource 会话资源 URI
+	 * @returns 包含所有上下文的变量集合
+	 */
 	public getAttachedAndImplicitContext(sessionResource: URI): ChatRequestVariableSet {
-
+		// 首先获取显式附件
 		const contextArr = this.getAttachedContext(sessionResource);
 
+		// 检查是否应该包含隐式上下文
+		// 条件：隐式上下文已启用且有值，或者配置了建议上下文
 		if ((this.implicitContext?.enabled && this.implicitContext?.value) || (this.implicitContext && !URI.isUri(this.implicitContext.value) && this.configurationService.getValue<boolean>('chat.implicitContext.suggestedContext'))) {
+			// 将隐式上下文转换为基础条目并添加
 			const implicitChatVariables = this.implicitContext.toBaseEntries();
 			contextArr.add(...implicitChatVariables);
 		}
 		return contextArr;
 	}
 
+	// 最后一个用键盘删除的附件上下文索引（用于焦点恢复）
 	private _indexOfLastAttachedContextDeletedWithKeyboard: number = -1;
+	// 最后一个打开的上下文索引
 	private _indexOfLastOpenedContext: number = -1;
 
+	// ==================== 隐式上下文 ====================
+	// 隐式上下文对象（当前编辑器内容、选中文本等）
 	private _implicitContext: ChatImplicitContext | undefined;
 	public get implicitContext(): ChatImplicitContext | undefined {
 		return this._implicitContext;
 	}
 
+	// 相关文件推荐（AI 建议的相关文件）
 	private _relatedFiles: ChatRelatedFiles | undefined;
 	public get relatedFiles(): ChatRelatedFiles | undefined {
 		return this._relatedFiles;
 	}
 
+	// 是否有文件附件的上下文键（用于菜单/命令的条件显示）
 	private _hasFileAttachmentContextKey: IContextKey<boolean>;
 
+	// 可见性变化事件发射器
 	private readonly _onDidChangeVisibility = this._register(new Emitter<boolean>());
+	// 上下文资源标签（用于显示文件路径）
 	private readonly _contextResourceLabels: ResourceLabels;
 
+	// ==================== DOM 容器和布局 ====================
+	// 输入编辑器最大高度限制
 	private readonly inputEditorMaxHeight: number;
+	// 当前输入编辑器高度
 	private inputEditorHeight: number = 0;
+	// 主容器元素
 	private container!: HTMLElement;
 
+	// 输入框侧边工具栏容器
 	private inputSideToolbarContainer?: HTMLElement;
 
+	// 跟进建议容器
 	private followupsContainer!: HTMLElement;
+	// 跟进建议的可释放资源
 	private readonly followupsDisposables: DisposableStore = this._register(new DisposableStore());
 
+	// 附件显示容器
 	private attachmentsContainer!: HTMLElement;
 
+	// 输入区域遮罩层（用于某些交互状态）
 	private chatInputOverlay!: HTMLElement;
+	// 遮罩层点击监听器
 	private readonly overlayClickListener: MutableDisposable<IDisposable> = this._register(new MutableDisposable<IDisposable>());
 
+	// 已附加上下文显示容器
 	private attachedContextContainer!: HTMLElement;
+	// 已附加上下文的可释放资源
 	private readonly attachedContextDisposables: MutableDisposable<DisposableStore> = this._register(new MutableDisposable<DisposableStore>());
 
+	// 相关文件显示容器
 	private relatedFilesContainer!: HTMLElement;
 
+	// 编辑会话组件容器
 	private chatEditingSessionWidgetContainer!: HTMLElement;
+	// 待办事项列表容器
 	private chatInputTodoListWidgetContainer!: HTMLElement;
+	// 输入组件容器（包含模式选择器等）
 	private chatInputWidgetsContainer!: HTMLElement;
+	// 组件控制器
 	private readonly _widgetController = this._register(new MutableDisposable<ChatInputPartWidgetController>());
 
+	// ==================== 高度计算属性 ====================
+	// 输入部分总高度
 	private _inputPartHeight: number = 0;
 	get inputPartHeight() {
 		return this._inputPartHeight;
 	}
 
+	// 跟进建议区域高度
 	private _followupsHeight: number = 0;
 	get followupsHeight() {
 		return this._followupsHeight;
 	}
 
+	// 编辑会话组件高度
 	private _editSessionWidgetHeight: number = 0;
 	get editSessionWidgetHeight() {
 		return this._editSessionWidgetHeight;
 	}
 
+	// 待办事项列表高度
 	get todoListWidgetHeight() {
 		return this.chatInputTodoListWidgetContainer.offsetHeight;
 	}
 
+	// 输入组件区域高度
 	get inputWidgetsHeight() {
 		return this.chatInputWidgetsContainer?.offsetHeight ?? 0;
 	}
 
+	// 附件区域高度（包含可见时的额外间距）
 	get attachmentsHeight() {
 		return this.attachmentsContainer.offsetHeight + (this.attachmentsContainer.checkVisibility() ? 6 : 0);
 	}
 
+	// ==================== 输入编辑器 ====================
+	// Monaco 代码编辑器组件（作为输入框使用）
 	private _inputEditor!: CodeEditorWidget;
+	// 输入编辑器的 DOM 元素
 	private _inputEditorElement!: HTMLElement;
 
-	// Reference to the input model for syncing input state
+	// 输入模型引用，用于同步输入状态
 	private _inputModel: IInputModel | undefined;
 
-	// Disposables for model observation
+	// 模型观察的可释放资源
 	private readonly _modelSyncDisposables = this._register(new DisposableStore());
 
-	// Flag to prevent circular updates between view and model
+	// 防止视图和模型之间循环更新的标志
 	private _isSyncingToOrFromInputModel = false;
 
-	// Debounced scheduler for syncing text changes
+	// 文本同步的防抖调度器
 	private readonly _syncTextDebounced: RunOnceScheduler;
 
+	// ==================== 工具栏 ====================
+	// 执行工具栏（包含发送按钮等）
 	private executeToolbar!: MenuWorkbenchToolBar;
+	// 输入操作工具栏
 	private inputActionsToolbar!: MenuWorkbenchToolBar;
 
-	private addFilesToolbar: MenuWorkbenchToolBar | undefined;
-	private addFilesButton: AddFilesButton | undefined;
-
+	// 获取输入编辑器的公开访问器
 	get inputEditor() {
 		return this._inputEditor;
 	}
 
+	// 拖放处理器，支持文件拖放上传
 	readonly dnd: ChatDragAndDrop;
 
+	// ==================== 历史记录导航 ====================
+	// 历史记录导航器（支持上下键浏览历史输入）
 	private history: ChatHistoryNavigator;
+	// 是否可以向后导航的上下文键
 	private historyNavigationBackwardsEnablement!: IContextKey<boolean>;
+	// 是否可以向前导航的上下文键
 	private historyNavigationForewardsEnablement!: IContextKey<boolean>;
+	// 输入框的文本模型
 	private inputModel: ITextModel | undefined;
+
+	// ==================== 上下文键（用于条件命令/菜单） ====================
+	// 输入框是否有文本
 	private inputEditorHasText: IContextKey<boolean>;
+	// 光标是否在顶部
 	private chatCursorAtTop: IContextKey<boolean>;
+	// 输入框是否有焦点
 	private inputEditorHasFocus: IContextKey<boolean>;
+	// 是否正在编辑输入
 	private currentlyEditingInputKey!: IContextKey<boolean>;
+	// 当前聊天模式类型 (Ask/Edit/Agent)
 	private chatModeKindKey: IContextKey<ChatModeKind>;
+	// 是否在编辑会话内
 	private withinEditSessionKey: IContextKey<boolean>;
+	// 文件是否属于编辑会话
 	private filePartOfEditSessionKey: IContextKey<boolean>;
+	// 会话是否有可选项
 	private chatSessionHasOptions: IContextKey<boolean>;
+
+	// ==================== 选择器组件 ====================
+	// 模型选择器组件（选择 AI 模型）
 	private modelWidget: ModelPickerActionItem | undefined;
+	// 模式选择器组件（Ask/Edit/Agent）
 	private modeWidget: ModePickerActionItem | undefined;
+	// 会话选择器组件映射
 	private chatSessionPickerWidgets: Map<string, ChatSessionPickerActionItem> = new Map();
+	// 会话选择器容器
 	private chatSessionPickerContainer: HTMLElement | undefined;
+	// 上一次的会话选择器操作
 	private _lastSessionPickerAction: MenuItemAction | undefined;
+	// 等待持久化语言模型的可释放资源
 	private readonly _waitForPersistedLanguageModel: MutableDisposable<IDisposable> = this._register(new MutableDisposable<IDisposable>());
+	// 当前语言模型变化事件发射器
 	private _onDidChangeCurrentLanguageModel: Emitter<ILanguageModelChatMetadataAndIdentifier> = this._register(new Emitter<ILanguageModelChatMetadataAndIdentifier>());
+	// 会话选项事件发射器映射
 	private readonly _chatSessionOptionEmitters: Map<string, Emitter<IChatSessionProviderOptionItem>> = new Map();
 
+	// ==================== 语言模型 ====================
+	// 当前选中的语言模型
 	private _currentLanguageModel: ILanguageModelChatMetadataAndIdentifier | undefined;
 
+	// 获取当前语言模型的标识符
 	get currentLanguageModel() {
 		return this._currentLanguageModel?.identifier;
 	}
 
+	// 获取当前选中的语言模型完整信息
 	get selectedLanguageModel(): ILanguageModelChatMetadataAndIdentifier | undefined {
 		return this._currentLanguageModel;
 	}
 
+	// ==================== 聊天模式 ====================
+	// 聊天模式变化事件发射器
 	private _onDidChangeCurrentChatMode: Emitter<void> = this._register(new Emitter<void>());
 	readonly onDidChangeCurrentChatMode: Event<void> = this._onDidChangeCurrentChatMode.event;
 
+	// 当前模式的可观察状态
 	private readonly _currentModeObservable: ISettableObservable<IChatMode>;
 
+	/**
+	 * 获取当前模式类型
+	 * 如果是 Agent 模式但没有工具代理，则回退到 Edit 模式
+	 */
 	public get currentModeKind(): ChatModeKind {
 		const mode = this._currentModeObservable.get();
+		// Agent 模式需要工具代理支持，否则回退到 Edit
 		return mode.kind === ChatModeKind.Agent && !this.agentService.hasToolsAgent ?
 			ChatModeKind.Edit :
 			mode.kind;
 	}
 
+	// 获取当前模式的可观察对象
 	public get currentModeObs(): IObservable<IChatMode> {
 		return this._currentModeObservable;
 	}
 
+	/**
+	 * 获取当前模式的详细信息
+	 * 包含模式类型、是否内置、模式指令等
+	 */
 	public get currentModeInfo(): IChatRequestModeInfo {
 		const mode = this._currentModeObservable.get();
+		// 确定模式 ID：内置模式使用类型名，自定义模式使用 'custom'
 		const modeId: 'ask' | 'agent' | 'edit' | 'custom' | undefined = mode.isBuiltin ? this.currentModeKind : 'custom';
 
+		// 获取模式指令（自定义模式可能有特定指令）
 		const modeInstructions = mode.modeInstructions?.get();
 		return {
 			kind: this.currentModeKind,
@@ -370,25 +523,44 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 		};
 	}
 
+	// ==================== 缓存和尺寸 ====================
+	// 缓存的容器尺寸
 	private cachedDimensions: dom.Dimension | undefined;
+	// 缓存的执行工具栏宽度
 	private cachedExecuteToolbarWidth: number | undefined;
+	// 缓存的输入工具栏宽度
 	private cachedInputToolbarWidth: number | undefined;
 
+	// 输入区域的唯一 URI 标识
 	readonly inputUri: URI = URI.parse(`${Schemas.vscodeChatInput}:input-${ChatInputPart._counter++}`);
 
+	// ==================== 工作集统计 ====================
+	// 工作集添加行数显示元素（懒加载）
 	private _workingSetLinesAddedSpan = new Lazy(() => dom.$('.working-set-lines-added'));
+	// 工作集删除行数显示元素（懒加载）
 	private _workingSetLinesRemovedSpan = new Lazy(() => dom.$('.working-set-lines-removed'));
 
+	// ==================== 编辑列表 ====================
+	// 编辑操作的可释放资源
 	private readonly _chatEditsActionsDisposables: DisposableStore = this._register(new DisposableStore());
+	// 编辑相关的可释放资源
 	private readonly _chatEditsDisposables: DisposableStore = this._register(new DisposableStore());
+	// 正在渲染的编辑
 	private readonly _renderingChatEdits = this._register(new MutableDisposable());
 
+	// 可折叠列表对象池（用于复用列表组件）
 	private _chatEditsListPool: CollapsibleListPool;
+	// 编辑列表组件引用
 	private _chatEditList: IDisposableReference<WorkbenchList<IChatCollapsibleListItem>> | undefined;
+
+	/**
+	 * 获取当前选中的编辑元素 URI 列表
+	 */
 	get selectedElements(): URI[] {
 		const edits = [];
 		const editsList = this._chatEditList?.object;
 		const selectedElements = editsList?.getSelectedElements() ?? [];
+		// 遍历选中元素，提取 URI 类型的引用
 		for (const element of selectedElements) {
 			if (element.kind === 'reference' && URI.isUri(element.reference)) {
 				edits.push(element.reference);
@@ -397,106 +569,144 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 		return edits;
 	}
 
+	// 用户尝试附加的工作集条目数量
 	private _attemptedWorkingSetEntriesCount: number = 0;
 	/**
-	 * The number of working set entries that the user actually wanted to attach.
-	 * This is less than or equal to {@link ChatInputPart.chatEditWorkingSetFiles}.
+	 * 用户实际想要附加的工作集条目数量
+	 * 该值小于或等于 {@link ChatInputPart.chatEditWorkingSetFiles}
 	 */
 	public get attemptedWorkingSetEntriesCount() {
 		return this._attemptedWorkingSetEntriesCount;
 	}
 
 	/**
-	 * Number consumers holding the 'generating' lock.
+	 * 持有 'generating'（生成中）锁的消费者数量
+	 * rc: 引用计数, defer: 延迟 Promise
 	 */
 	private _generating?: { rc: number; defer: DeferredPromise<void> };
 
+	// 空输入状态的可观察存储
 	private _emptyInputState: ObservableMemento<IChatModelInputState | undefined>;
+	// 聊天会话是否为空
 	private _chatSessionIsEmpty = false;
 
+	/**
+	 * 构造函数 - 初始化聊天输入组件
+	 * @param location 聊天代理位置（面板/编辑器/内联等）
+	 * @param options 输入组件配置选项
+	 * @param styles 样式配置
+	 * @param inline 是否为内联模式
+	 */
 	constructor(
-		// private readonly editorOptions: ChatEditorOptions, // TODO this should be used
-		private readonly location: ChatAgentLocation,
-		private readonly options: IChatInputPartOptions,
-		styles: IChatInputStyles,
-		private readonly inline: boolean,
-		@IModelService private readonly modelService: IModelService,
-		@IInstantiationService private readonly instantiationService: IInstantiationService,
-		@IContextKeyService private readonly contextKeyService: IContextKeyService,
-		@IConfigurationService private readonly configurationService: IConfigurationService,
-		@IKeybindingService private readonly keybindingService: IKeybindingService,
-		@IAccessibilityService private readonly accessibilityService: IAccessibilityService,
-		@ILanguageModelsService private readonly languageModelsService: ILanguageModelsService,
-		@ILogService private readonly logService: ILogService,
-		@IFileService private readonly fileService: IFileService,
-		@IEditorService private readonly editorService: IEditorService,
-		@IThemeService private readonly themeService: IThemeService,
-		@ITextModelService private readonly textModelResolverService: ITextModelService,
-		@IStorageService private readonly storageService: IStorageService,
-		@ILabelService private readonly labelService: ILabelService,
-		@IChatAgentService private readonly agentService: IChatAgentService,
-		@ISharedWebContentExtractorService private readonly sharedWebExtracterService: ISharedWebContentExtractorService,
-		@IWorkbenchAssignmentService private readonly experimentService: IWorkbenchAssignmentService,
-		@IChatEntitlementService private readonly entitlementService: IChatEntitlementService,
-		@IChatModeService private readonly chatModeService: IChatModeService,
-		@ILanguageModelToolsService private readonly toolService: ILanguageModelToolsService,
-		@IChatService private readonly chatService: IChatService,
-		@IChatSessionsService private readonly chatSessionsService: IChatSessionsService,
-		@IChatContextService private readonly chatContextService: IChatContextService,
-		@IAgentSessionsService private readonly agentSessionsService: IAgentSessionsService,
+		// private readonly editorOptions: ChatEditorOptions, // TODO: 待使用
+		private readonly location: ChatAgentLocation,  // 聊天位置
+		private readonly options: IChatInputPartOptions,  // 配置选项
+		styles: IChatInputStyles,  // 样式
+		private readonly inline: boolean,  // 是否内联模式
+		// ==================== 依赖注入的服务 ====================
+		@IModelService private readonly modelService: IModelService,  // 文本模型服务
+		@IInstantiationService private readonly instantiationService: IInstantiationService,  // 实例化服务
+		@IContextKeyService private readonly contextKeyService: IContextKeyService,  // 上下文键服务
+		@IConfigurationService private readonly configurationService: IConfigurationService,  // 配置服务
+		@IKeybindingService private readonly keybindingService: IKeybindingService,  // 快捷键服务
+		@IAccessibilityService private readonly accessibilityService: IAccessibilityService,  // 无障碍服务
+		@ILanguageModelsService private readonly languageModelsService: ILanguageModelsService,  // 语言模型服务
+		@ILogService private readonly logService: ILogService,  // 日志服务
+		@IFileService private readonly fileService: IFileService,  // 文件服务
+		@IEditorService private readonly editorService: IEditorService,  // 编辑器服务
+		@IThemeService private readonly themeService: IThemeService,  // 主题服务
+		@ITextModelService private readonly textModelResolverService: ITextModelService,  // 文本模型解析服务
+		@IStorageService private readonly storageService: IStorageService,  // 存储服务
+		@ILabelService private readonly labelService: ILabelService,  // 标签服务
+		@IChatAgentService private readonly agentService: IChatAgentService,  // 聊天代理服务
+		@ISharedWebContentExtractorService private readonly sharedWebExtracterService: ISharedWebContentExtractorService,  // Web 内容提取服务
+		@IWorkbenchAssignmentService private readonly experimentService: IWorkbenchAssignmentService,  // 实验分配服务
+		@IChatEntitlementService private readonly entitlementService: IChatEntitlementService,  // 聊天权限服务
+		@IChatModeService private readonly chatModeService: IChatModeService,  // 聊天模式服务
+		@ILanguageModelToolsService private readonly toolService: ILanguageModelToolsService,  // 语言模型工具服务
+		@IChatService private readonly chatService: IChatService,  // 聊天服务
+		@IChatSessionsService private readonly chatSessionsService: IChatSessionsService,  // 聊天会话服务
+		@IChatContextService private readonly chatContextService: IChatContextService,  // 聊天上下文服务
+		@IAgentSessionsService private readonly agentSessionsService: IAgentSessionsService,  // 代理会话服务
 	) {
-		super();
+		super();  // 调用父类构造函数
 
-		// Initialize debounced text sync scheduler
+		// ==================== 初始化文本同步 ====================
+		// 初始化防抖文本同步调度器，150ms 延迟同步输入状态到模型
 		this._syncTextDebounced = this._register(new RunOnceScheduler(() => this._syncInputStateToModel(), 150));
+		// 初始化空输入状态的可观察存储（工作区范围，用户级别）
 		this._emptyInputState = this._register(emptyInputState(StorageScope.WORKSPACE, StorageTarget.USER, this.storageService));
 
+		// 初始化上下文资源标签（用于显示文件路径）
 		this._contextResourceLabels = this._register(this.instantiationService.createInstance(ResourceLabels, { onDidChangeVisibility: this._onDidChangeVisibility.event }));
+		// 初始化当前模式的可观察状态，默认为 Agent 模式
 		this._currentModeObservable = observableValue<IChatMode>('currentMode', this.options.defaultMode ?? ChatMode.Agent);
+
+		// 监听活动编辑器变化，重置上下文索引并刷新会话选择器
 		this._register(this.editorService.onDidActiveEditorChange(() => {
 			this._indexOfLastOpenedContext = -1;
 			this.refreshChatSessionPickers();
 		}));
 
-		// React to chat session option changes for the active session
+		// ==================== 会话选项变化监听 ====================
+		// 响应当前会话的选项变化
 		this._register(this.chatSessionsService.onDidChangeSessionOptions(e => {
 			const sessionResource = this._widget?.viewModel?.model.sessionResource;
 			if (sessionResource && isEqual(sessionResource, e)) {
-				// Options changed for our current session - refresh pickers
+				// 当前会话的选项发生变化，刷新选择器
 				this.refreshChatSessionPickers();
 			}
 		}));
 
+		// 响应选项组变化
 		this._register(this.chatSessionsService.onDidChangeOptionGroups(chatSessionType => {
 			const sessionResource = this._widget?.viewModel?.model.sessionResource;
 			if (sessionResource) {
 				const ctx = this.chatService.getChatSessionFromInternalUri(sessionResource);
+				// 如果会话类型匹配，刷新选择器
 				if (ctx?.chatSessionType === chatSessionType) {
 					this.refreshChatSessionPickers();
 				}
 			}
 		}));
 
+		// ==================== 初始化模型和组件 ====================
+		// 初始化附件模型
 		this._attachmentModel = this._register(this.instantiationService.createInstance(ChatAttachmentModel));
+		// 附件变化时同步输入状态到模型
 		this._register(this._attachmentModel.onDidChange(() => this._syncInputStateToModel()));
+		// 初始化工具选择模型
 		this.selectedToolsModel = this._register(this.instantiationService.createInstance(ChatSelectedTools, this.currentModeObs));
+		// 初始化拖放处理器
 		this.dnd = this._register(this.instantiationService.createInstance(ChatDragAndDrop, () => this._widget, this._attachmentModel, styles));
 
+		// 设置输入编辑器最大高度（紧凑模式为正常的 1/3）
 		this.inputEditorMaxHeight = this.options.renderStyle === 'compact' ? INPUT_EDITOR_MAX_HEIGHT / 3 : INPUT_EDITOR_MAX_HEIGHT;
 
+		// ==================== 绑定上下文键 ====================
+		// 输入框是否有文本
 		this.inputEditorHasText = ChatContextKeys.inputHasText.bindTo(contextKeyService);
+		// 光标是否在顶部
 		this.chatCursorAtTop = ChatContextKeys.inputCursorAtTop.bindTo(contextKeyService);
+		// 输入框是否有焦点
 		this.inputEditorHasFocus = ChatContextKeys.inputHasFocus.bindTo(contextKeyService);
+		// 当前模式类型
 		this.chatModeKindKey = ChatContextKeys.chatModeKind.bindTo(contextKeyService);
+		// 是否在编辑会话 diff 中
 		this.withinEditSessionKey = ChatContextKeys.withinEditSessionDiff.bindTo(contextKeyService);
+		// 文件是否属于编辑会话
 		this.filePartOfEditSessionKey = ChatContextKeys.filePartOfEditSession.bindTo(contextKeyService);
+		// 会话是否有可选模型
 		this.chatSessionHasOptions = ChatContextKeys.chatSessionHasModels.bindTo(contextKeyService);
 
+		// 绑定工具计数上下文键
 		const chatToolCount = ChatContextKeys.chatToolCount.bindTo(contextKeyService);
 
+		// 自动运行：计算用户选中的工具数量并更新上下文键
 		this._register(autorun(reader => {
 			let count = 0;
 			const userSelectedTools = this.selectedToolsModel.userSelectedTools.read(reader);
+			// 遍历统计启用的工具数量
 			for (const key in userSelectedTools) {
 				if (userSelectedTools[key] === true) {
 					count++;
@@ -506,38 +716,51 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 			chatToolCount.set(count);
 		}));
 
+		// 初始化历史记录导航器
 		this.history = this._register(this.instantiationService.createInstance(ChatHistoryNavigator, this.location));
 
+		// ==================== 配置变化监听 ====================
+		// 监听编辑器相关配置变化，更新输入编辑器选项
 		this._register(this.configurationService.onDidChangeConfiguration(e => {
 			const newOptions: IEditorOptions = {};
+			// 无障碍标签配置变化
 			if (e.affectsConfiguration(AccessibilityVerbositySettingId.Chat)) {
 				newOptions.ariaLabel = this._getAriaLabel();
 			}
+			// 单词分割语言配置变化
 			if (e.affectsConfiguration('editor.wordSegmenterLocales')) {
 				newOptions.wordSegmenterLocales = this.configurationService.getValue<string | string[]>('editor.wordSegmenterLocales');
 			}
+			// 自动关闭括号配置变化
 			if (e.affectsConfiguration('editor.autoClosingBrackets')) {
 				newOptions.autoClosingBrackets = this.configurationService.getValue('editor.autoClosingBrackets');
 			}
+			// 自动关闭引号配置变化
 			if (e.affectsConfiguration('editor.autoClosingQuotes')) {
 				newOptions.autoClosingQuotes = this.configurationService.getValue('editor.autoClosingQuotes');
 			}
+			// 自动包围配置变化
 			if (e.affectsConfiguration('editor.autoSurround')) {
 				newOptions.autoSurround = this.configurationService.getValue('editor.autoSurround');
 			}
 
+			// 应用新选项到输入编辑器
 			this.inputEditor.updateOptions(newOptions);
 		}));
 
+		// 初始化可折叠列表对象池（用于编辑列表复用）
 		this._chatEditsListPool = this._register(this.instantiationService.createInstance(CollapsibleListPool, this._onDidChangeVisibility.event, MenuId.ChatEditingWidgetModifiedFilesToolbar, { verticalScrollMode: ScrollbarVisibility.Visible }));
 
+		// 绑定文件附件上下文键
 		this._hasFileAttachmentContextKey = ChatContextKeys.hasFileAttachments.bindTo(contextKeyService);
 
+		// 初始化选中的语言模型
 		this.initSelectedModel();
 
+		// ==================== 语言模型变化监听 ====================
 		this._register(this.languageModelsService.onDidChangeLanguageModels((vendor) => {
-			// Remove vendor from cache since the models changed and what is stored is no longer valid
-			// TODO @lramos15 - The cache should be less confusing since we have the LM Service cache + the view cache interacting weirdly
+			// 模型发生变化，从缓存中移除该供应商的模型（因为存储的数据已不再有效）
+			// TODO @lramos15 - 缓存机制需要优化，目前 LM 服务缓存和视图缓存交互比较混乱
 			this.storageService.store(
 				'chat.cachedLanguageModels',
 				this.storageService.getObject<ILanguageModelChatMetadataAndIdentifier[]>('chat.cachedLanguageModels', StorageScope.APPLICATION, []).filter(m => !m.identifier.startsWith(vendor)),
@@ -545,14 +768,17 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 				StorageTarget.MACHINE
 			);
 
-			// We've changed models and the current one is no longer available. Select a new one
+			// 模型变化后，检查当前选中的模型是否仍然可用
 			const selectedModel = this._currentLanguageModel ? this.getModels().find(m => m.identifier === this._currentLanguageModel?.identifier) : undefined;
 			const selectedModelNotAvailable = this._currentLanguageModel && (!selectedModel?.metadata.isUserSelectable);
+			// 如果当前模型不可用，切换到默认模型
 			if (!this.currentLanguageModel || selectedModelNotAvailable) {
 				this.setCurrentLanguageModelToDefault();
 			}
 		}));
 
+		// ==================== 模式和模型变化响应 ====================
+		// 模式变化时：播报无障碍信息、更新标签、设置隐式上下文
 		this._register(this.onDidChangeCurrentChatMode(() => {
 			this.accessibilityService.alert(this._currentModeObservable.get().label.get());
 			if (this._inputEditor) {
@@ -560,13 +786,19 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 			}
 			this.setImplicitContextEnablement();
 		}));
+
+		// 语言模型变化时：播报模型名称、更新标签
 		this._register(this._onDidChangeCurrentLanguageModel.event(() => {
 			if (this._currentLanguageModel?.metadata.name) {
 				this.accessibilityService.alert(this._currentLanguageModel.metadata.name);
 			}
 			this._inputEditor?.updateOptions({ ariaLabel: this._getAriaLabel() });
 		}));
+
+		// 聊天模式服务变化时，验证当前模式是否有效
 		this._register(this.chatModeService.onDidChangeChatModes(() => this.validateCurrentChatMode()));
+
+		// 自动运行：监听模式变化，更新上下文键并切换到模式指定的模型
 		this._register(autorun(r => {
 			const mode = this._currentModeObservable.read(r);
 			this.chatModeKindKey.set(mode.kind);
@@ -576,48 +808,73 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 			}
 		}));
 
-		// Validate the initial mode - if Agent mode is set by default but disabled by policy, switch to Ask
+		// 验证初始模式 - 如果 Agent 模式被策略禁用，切换到 Ask 模式
 		this.validateCurrentChatMode();
 	}
 
+	/**
+	 * 设置隐式上下文的启用状态
+	 * 在 Agent 模式下禁用隐式上下文
+	 */
 	private setImplicitContextEnablement() {
 		if (this.implicitContext && this.configurationService.getValue<boolean>('chat.implicitContext.suggestedContext')) {
+			// Agent 模式下禁用隐式上下文
 			this.implicitContext.enabled = this._currentModeObservable.get().kind !== ChatMode.Agent.kind;
 		}
 	}
 
+	/**
+	 * 设置编辑会话状态的上下文键
+	 * @param inInsideDiff 是否在 diff 视图内
+	 * @param isFilePartOfEditSession 文件是否属于编辑会话
+	 */
 	public setIsWithinEditSession(inInsideDiff: boolean, isFilePartOfEditSession: boolean) {
 		this.withinEditSessionKey.set(inInsideDiff);
 		this.filePartOfEditSessionKey.set(isFilePartOfEditSession);
 	}
 
+	/**
+	 * 获取选中模型的存储键
+	 * 根据位置生成唯一的存储键
+	 */
 	private getSelectedModelStorageKey(): string {
 		return `chat.currentLanguageModel.${this.location}`;
 	}
 
+	/**
+	 * 获取选中模型是否为默认的存储键
+	 */
 	private getSelectedModelIsDefaultStorageKey(): string {
 		return `chat.currentLanguageModel.${this.location}.isDefault`;
 	}
 
+	/**
+	 * 初始化选中的语言模型
+	 * 从存储中恢复用户之前选择的模型
+	 */
 	private initSelectedModel() {
+		// 从存储中读取持久化的模型选择
 		const persistedSelection = this.storageService.get(this.getSelectedModelStorageKey(), StorageScope.APPLICATION);
+		// 检查存储时是否为默认模型
 		const persistedAsDefault = this.storageService.getBoolean(this.getSelectedModelIsDefaultStorageKey(), StorageScope.APPLICATION, persistedSelection === 'copilot/gpt-4.1');
 
 		if (persistedSelection) {
+			// 在当前可用模型中查找持久化的选择
 			const model = this.getModels().find(m => m.identifier === persistedSelection);
 			if (model) {
-				// Only restore the model if it wasn't the default at the time of storing or it is now the default
+				// 只有当存储时不是默认模型，或者现在是默认模型时才恢复
 				if (!persistedAsDefault || model.metadata.isDefault) {
 					this.setCurrentLanguageModel(model);
 					this.checkModelSupported();
 				}
 			} else {
+				// 模型尚未加载，等待模型变化事件
 				this._waitForPersistedLanguageModel.value = this.languageModelsService.onDidChangeLanguageModels(e => {
 					const persistedModel = this.languageModelsService.lookupLanguageModel(persistedSelection);
 					if (persistedModel) {
 						this._waitForPersistedLanguageModel.clear();
 
-						// Only restore the model if it wasn't the default at the time of storing or it is now the default
+						// 同样的默认模型检查逻辑
 						if (!persistedAsDefault || persistedModel.isDefault) {
 							if (persistedModel.isUserSelectable) {
 								this.setCurrentLanguageModel({ metadata: persistedModel, identifier: persistedSelection });
@@ -625,15 +882,18 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 							}
 						}
 					} else {
+						// 模型不存在，切换到默认
 						this.setCurrentLanguageModelToDefault();
 					}
 				});
 			}
 		}
 
+		// 模式变化时检查模型支持
 		this._register(this._onDidChangeCurrentChatMode.event(() => {
 			this.checkModelSupported();
 		}));
+		// 配置变化时检查模型支持
 		this._register(this.configurationService.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration(ChatConfiguration.Edits2Enabled)) {
 				this.checkModelSupported();
@@ -641,18 +901,32 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 		}));
 	}
 
+	/**
+	 * 设置是否正在编辑输入的上下文键
+	 * @param enabled 是否启用编辑状态
+	 */
 	public setEditing(enabled: boolean) {
 		this.currentlyEditingInputKey?.set(enabled);
 	}
 
+	/**
+	 * 根据模型元数据切换语言模型
+	 * @param modelMetadata 包含 vendor、id、family 的模型元数据
+	 */
 	public switchModel(modelMetadata: Pick<ILanguageModelChatMetadata, 'vendor' | 'id' | 'family'>) {
 		const models = this.getModels();
+		// 根据 vendor、id、family 查找匹配的模型
 		const model = models.find(m => m.metadata.vendor === modelMetadata.vendor && m.metadata.id === modelMetadata.id && m.metadata.family === modelMetadata.family);
 		if (model) {
 			this.setCurrentLanguageModel(model);
 		}
 	}
 
+	/**
+	 * 根据完整限定名称切换语言模型
+	 * @param qualifiedModelName 完整限定的模型名称
+	 * @returns 是否成功切换
+	 */
 	public switchModelByQualifiedName(qualifiedModelName: string): boolean {
 		const models = this.getModels();
 		const model = models.find(m => ILanguageModelChatMetadata.matchesQualifiedName(qualifiedModelName, m.metadata));
@@ -663,36 +937,52 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 		return false;
 	}
 
+	/**
+	 * 切换到下一个可用的语言模型（循环切换）
+	 */
 	public switchToNextModel(): void {
 		const models = this.getModels();
 		if (models.length > 0) {
+			// 找到当前模型的索引
 			const currentIndex = models.findIndex(model => model.identifier === this._currentLanguageModel?.identifier);
+			// 计算下一个索引（循环）
 			const nextIndex = (currentIndex + 1) % models.length;
 			this.setCurrentLanguageModel(models[nextIndex]);
 		}
 	}
 
+	/**
+	 * 打开模型选择器下拉菜单
+	 */
 	public openModelPicker(): void {
 		this.modelWidget?.show();
 	}
 
+	/**
+	 * 打开模式选择器下拉菜单 (Ask/Edit/Agent)
+	 */
 	public openModePicker(): void {
 		this.modeWidget?.show();
 	}
 
+	/**
+	 * 打开会话选择器下拉菜单
+	 */
 	public openChatSessionPicker(): void {
-		// Open the first available picker widget
+		// 打开第一个可用的选择器组件
 		const firstWidget = this.chatSessionPickerWidgets?.values()?.next().value;
 		firstWidget?.show();
 	}
 
 	/**
-	 * Create picker widgets for all option groups available for the current session type.
+	 * 为当前会话类型创建所有可用选项组的选择器组件
+	 * @param action 菜单项操作
+	 * @returns 会话选择器组件数组
 	 */
 	private createChatSessionPickerWidgets(action: MenuItemAction): ChatSessionPickerActionItem[] {
 		this._lastSessionPickerAction = action;
 
-		// Helper to resolve chat session context
+		// 辅助函数：解析聊天会话上下文
 		const resolveChatSessionContext = () => {
 			const sessionResource = this._widget?.viewModel?.model.sessionResource;
 			if (!sessionResource) {
@@ -701,27 +991,29 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 			return this.chatService.getChatSessionFromInternalUri(sessionResource);
 		};
 
-		// Get all option groups for the current session type
+		// 获取当前会话类型的所有选项组
 		const ctx = resolveChatSessionContext();
 		const optionGroups = ctx ? this.chatSessionsService.getOptionGroupsForSessionType(ctx.chatSessionType) : undefined;
 		if (!optionGroups || optionGroups.length === 0) {
 			return [];
 		}
 
-		// Clear existing widgets
+		// 清理现有的选择器组件
 		this.disposeSessionPickerWidgets();
 
-		// Create a widget for each option group in effect for this specific session
+		// 为此会话的每个有效选项组创建组件
 		const widgets: ChatSessionPickerActionItem[] = [];
 		for (const optionGroup of optionGroups) {
 			if (!ctx) {
 				continue;
 			}
+			// 检查此会话是否有该选项组的值
 			if (!this.chatSessionsService.getSessionOption(ctx.chatSessionResource, optionGroup.id)) {
-				// This session does not have a value to contribute for this option group
+				// 此会话没有该选项组的值
 				continue;
 			}
 
+			// 获取当前选项和初始状态
 			const initialItem = this.getCurrentOptionForGroup(optionGroup.id);
 			const initialState = { group: optionGroup, item: initialItem };
 
@@ -1736,28 +2028,7 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 			this.renderAttachedContext();
 		}));
 
-		this.addFilesToolbar = this._register(this.instantiationService.createInstance(MenuWorkbenchToolBar, attachmentToolbarContainer, MenuId.ChatInputAttachmentToolbar, {
-			telemetrySource: this.options.menus.telemetrySource,
-			label: true,
-			menuOptions: { shouldForwardArgs: true, renderShortTitle: true },
-			hiddenItemStrategy: HiddenItemStrategy.NoHide,
-			hoverDelegate,
-			actionViewItemProvider: (action, options) => {
-				if (action.id === 'workbench.action.chat.attachContext') {
-					const viewItem = this.instantiationService.createInstance(AddFilesButton, this._attachmentModel, action, options);
-					viewItem.setShowLabel(this._attachmentModel.size === 0 && !this.hasImplicitContextBlock());
-					this.addFilesButton = viewItem;
-					return this.addFilesButton;
-				}
-				return undefined;
-			}
-		}));
-		this.addFilesToolbar.context = { widget, placeholder: localize('chatAttachFiles', 'Search for files and context to add to your request') };
-		this._register(this.addFilesToolbar.onDidChangeMenuItems(() => {
-			if (this.cachedDimensions) {
-				this._onDidChangeHeight.fire();
-			}
-		}));
+		// Attachment toolbar removed - drag/drop images and files directly instead
 		this.renderAttachedContext();
 	}
 
@@ -1789,7 +2060,7 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 
 		const attachments = [...this.attachmentModel.attachments.entries()];
 		const hasAttachments = Boolean(attachments.length) || Boolean(this.implicitContext?.value);
-		dom.setVisibility(Boolean(this.options.renderInputToolbarBelowInput || hasAttachments || (this.addFilesToolbar && !this.addFilesToolbar.isEmpty())), this.attachmentsContainer);
+		dom.setVisibility(Boolean(this.options.renderInputToolbarBelowInput || hasAttachments), this.attachmentsContainer);
 		dom.setVisibility(hasAttachments, this.attachedContextContainer);
 		if (!attachments.length) {
 			this._indexOfLastAttachedContextDeletedWithKeyboard = -1;
@@ -1808,8 +2079,14 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 			const range = isLocation(attachment.value) ? attachment.value.range : undefined;
 			const shouldFocusClearButton = index === Math.min(this._indexOfLastAttachedContextDeletedWithKeyboard, this.attachmentModel.size - 1) && this._indexOfLastAttachedContextDeletedWithKeyboard > -1;
 
+			// Skip ALL file/directory attachments - they are shown as @filename in the editor only
+			if (attachment.kind === 'file' || attachment.kind === 'directory') {
+				continue;
+			}
+
 			let attachmentWidget;
 			const options = { shouldFocusClearButton, supportsDeletion: true };
+
 			if (attachment.kind === 'tool' || attachment.kind === 'toolset') {
 				attachmentWidget = this.instantiationService.createInstance(ToolSetOrToolItemAttachmentWidget, attachment, this._currentLanguageModel, options, container, this._contextResourceLabels);
 			} else if (resource && isNotebookOutputVariableEntry(attachment)) {
@@ -1818,8 +2095,6 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 				attachmentWidget = this.instantiationService.createInstance(PromptFileAttachmentWidget, attachment, this._currentLanguageModel, options, container, this._contextResourceLabels);
 			} else if (isPromptTextVariableEntry(attachment)) {
 				attachmentWidget = this.instantiationService.createInstance(PromptTextAttachmentWidget, attachment, undefined, options, container, this._contextResourceLabels);
-			} else if (resource && (attachment.kind === 'file' || attachment.kind === 'directory')) {
-				attachmentWidget = this.instantiationService.createInstance(FileAttachmentWidget, resource, range, attachment, undefined, this._currentLanguageModel, options, container, this._contextResourceLabels);
 			} else if (attachment.kind === 'terminalCommand') {
 				attachmentWidget = this.instantiationService.createInstance(TerminalCommandAttachmentWidget, attachment, this._currentLanguageModel, options, container, this._contextResourceLabels);
 			} else if (isImageVariableEntry(attachment)) {
@@ -1967,18 +2242,10 @@ export class ChatInputPart extends Disposable implements IHistoryNavigationWidge
 		}
 
 		// eslint-disable-next-line no-restricted-syntax
-		const toolbar = this.addFilesToolbar?.getElement().querySelector('.action-label');
-		if (!toolbar) {
-			return;
-		}
-
-		// eslint-disable-next-line no-restricted-syntax
 		const attachments = Array.from(this.attachedContextContainer.querySelectorAll('.chat-attached-context-attachment'));
 		if (!attachments.length) {
 			return;
 		}
-
-		attachments.unshift(toolbar);
 
 		const activeElement = dom.getWindow(this.attachmentsContainer).document.activeElement;
 		const currentIndex = attachments.findIndex(attachment => attachment === activeElement);

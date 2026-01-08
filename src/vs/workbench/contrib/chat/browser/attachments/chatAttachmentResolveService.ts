@@ -135,6 +135,21 @@ export class ChatAttachmentResolveService implements IChatAttachmentResolveServi
 					return toPromptFileVariableEntry(resource, PromptFileVariableKind.Instruction);
 				}
 			}
+		} else {
+			// For directories, read the folder contents
+			try {
+				const folderContents = await this.readFolderContents(resource);
+				return {
+					kind: 'directory',
+					value: resource,
+					id: resource.toString(),
+					name: basename(resource),
+					omittedState,
+					folderContents // Include folder contents
+				};
+			} catch {
+				// If reading fails, return directory without contents
+			}
 		}
 
 		return {
@@ -144,6 +159,68 @@ export class ChatAttachmentResolveService implements IChatAttachmentResolveServi
 			name: basename(resource),
 			omittedState
 		};
+	}
+
+	private async readFolderContents(folderUri: URI, maxDepth: number = 3, currentDepth: number = 0): Promise<string> {
+		if (currentDepth >= maxDepth) {
+			return '';
+		}
+
+		const contents: string[] = [];
+		const ignorePatterns = [
+			'node_modules', '.git', '.svn', '.hg', 'dist', 'build', 'out',
+			'.DS_Store', 'Thumbs.db', '.log', '.env'
+		];
+
+		try {
+			const folderStat = await this.fileService.resolve(folderUri, { resolveMetadata: false });
+
+			if (!folderStat.children) {
+				return '';
+			}
+
+			for (const child of folderStat.children) {
+				const name = child.name;
+
+				// Skip ignored patterns
+				if (ignorePatterns.some(pattern => name === pattern || name.endsWith(pattern))) {
+					continue;
+				}
+
+				if (child.isDirectory) {
+					const subContents = await this.readFolderContents(child.resource, maxDepth, currentDepth + 1);
+					if (subContents) {
+						contents.push(`\n### Directory: ${name}/\n${subContents}`);
+					}
+				} else if (child.isFile) {
+					try {
+						// Skip binary and large files
+						const stat = await this.fileService.stat(child.resource);
+						if (stat.size > 100 * 1024) { // Skip files > 100KB
+							contents.push(`\n### File: ${name} (skipped - too large: ${Math.round(stat.size / 1024)}KB)`);
+							continue;
+						}
+
+						// Skip binary file extensions
+						const binaryExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.ico', '.pdf', '.zip', '.tar', '.gz', '.exe', '.dll', '.so', '.dylib', '.woff', '.woff2', '.ttf', '.eot'];
+						if (binaryExtensions.some(ext => name.toLowerCase().endsWith(ext))) {
+							contents.push(`\n### File: ${name} (binary file - skipped)`);
+							continue;
+						}
+
+						const fileContent = await this.fileService.readFile(child.resource);
+						const text = fileContent.value.toString();
+						contents.push(`\n### File: ${name}\n\`\`\`\n${text}\n\`\`\``);
+					} catch {
+						contents.push(`\n### File: ${name} (could not read)`);
+					}
+				}
+			}
+		} catch {
+			return '';
+		}
+
+		return contents.join('\n');
 	}
 
 	// --- IMAGES ---

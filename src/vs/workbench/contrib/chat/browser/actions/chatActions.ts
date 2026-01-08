@@ -3,169 +3,399 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * Chat Actions 模块 - 聊天相关命令和操作
+ *
+ * 本文件定义了 Chat 功能的核心命令（Actions），包括：
+ *
+ * 1. 聊天会话操作
+ *    - ACTION_ID_NEW_CHAT - 新建聊天
+ *    - ACTION_ID_OPEN_CHAT - 打开聊天面板
+ *    - TOGGLE_CHAT_ACTION_ID - 切换聊天面板显示
+ *
+ * 2. 模式切换
+ *    - handleModeSwitch() - 在 Ask/Edit/Agent 模式间切换
+ *
+ * 3. 菜单注册
+ *    - CHAT_CATEGORY - 聊天命令分类
+ *    - CHAT_CONFIG_MENU_ID - 配置菜单
+ *
+ * 4. 贡献点
+ *    - CopilotTitleBarMenuRendering - 标题栏渲染
+ *    - ModeOpenChatGlobalAction - 全局打开聊天操作
+ *
+ * VS Code Action 系统说明：
+ * - Action2 类 - 定义一个命令
+ * - registerAction2() - 注册命令到系统
+ * - MenuId - 指定命令出现在哪个菜单
+ * - ContextKeyExpr - 命令的可用条件
+ */
+
+// ============================================================================
+// 导入依赖 - Import Dependencies
+// ============================================================================
+
+// ---------- DOM 和浏览器相关 ----------
+// isAncestorOfActiveElement: 检查某元素是否是当前活动元素的祖先
 import { isAncestorOfActiveElement } from '../../../../../base/browser/dom.js';
+// mainWindow: 获取主窗口对象（VS Code 支持多窗口）
 import { mainWindow } from '../../../../../base/browser/window.js';
+
+// ---------- 基础工具函数 ----------
+// toAction: 将对象转换为 Action
+// WorkbenchActionExecutedClassification/Event: 遥测事件类型
 import { toAction, WorkbenchActionExecutedClassification, WorkbenchActionExecutedEvent } from '../../../../../base/common/actions.js';
+// coalesce: 过滤数组中的 null/undefined 值
 import { coalesce } from '../../../../../base/common/arrays.js';
+// timeout: 创建延时 Promise
 import { timeout } from '../../../../../base/common/async.js';
+// Codicon: VS Code 图标库
 import { Codicon } from '../../../../../base/common/codicons.js';
+// safeIntl: 安全的国际化日期格式化
 import { safeIntl } from '../../../../../base/common/date.js';
+// Event: 事件处理工具
 import { Event } from '../../../../../base/common/event.js';
+// MarkdownString: Markdown 字符串封装
 import { MarkdownString } from '../../../../../base/common/htmlContent.js';
+// KeyCode/KeyMod: 按键码和修饰键
 import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
+// Disposable: 资源释放基类；markAsSingleton: 标记为单例
 import { Disposable, markAsSingleton } from '../../../../../base/common/lifecycle.js';
+// language: 当前语言设置
 import { language } from '../../../../../base/common/platform.js';
+// basename: 获取路径的文件名部分
 import { basename } from '../../../../../base/common/resources.js';
+// ThemeIcon: 主题图标
 import { ThemeIcon } from '../../../../../base/common/themables.js';
+// URI: 统一资源标识符
 import { URI } from '../../../../../base/common/uri.js';
+
+// ---------- 编辑器相关 ----------
+// ICodeEditor: 代码编辑器接口
 import { ICodeEditor } from '../../../../../editor/browser/editorBrowser.js';
+// EditorAction2: 编辑器操作基类（可访问编辑器实例）
 import { EditorAction2 } from '../../../../../editor/browser/editorExtensions.js';
+// IRange: 文本范围接口
 import { IRange } from '../../../../../editor/common/core/range.js';
+
+// ---------- 国际化 ----------
+// localize: 单行国际化；localize2: 返回包含原始文本的对象
 import { localize, localize2 } from '../../../../../nls.js';
+
+// ---------- 平台服务 ----------
+// IActionViewItemService: 操作视图项服务
 import { IActionViewItemService } from '../../../../../platform/actions/browser/actionViewItemService.js';
+// DropdownWithPrimaryActionViewItem: 带下拉菜单的主操作按钮
 import { DropdownWithPrimaryActionViewItem } from '../../../../../platform/actions/browser/dropdownWithPrimaryActionViewItem.js';
+// Action2: 操作基类；MenuId: 菜单标识；registerAction2: 注册操作
 import { Action2, ICommandPaletteOptions, MenuId, MenuItemAction, MenuRegistry, registerAction2, SubmenuItemAction } from '../../../../../platform/actions/common/actions.js';
+// ICommandService: 命令服务，用于执行命令
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+// IConfigurationService: 配置服务，读写设置
 import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
+// ContextKeyExpr: 上下文键表达式，用于条件判断
 import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
+// IsLinuxContext/IsWindowsContext: 操作系统判断上下文
 import { IsLinuxContext, IsWindowsContext } from '../../../../../platform/contextkey/common/contextkeys.js';
+// IDialogService: 对话框服务
 import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
+// IFileService: 文件服务
 import { IFileService } from '../../../../../platform/files/common/files.js';
+// IInstantiationService: 实例化服务（依赖注入）；ServicesAccessor: 服务访问器
 import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
+// KeybindingWeight: 快捷键权重
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
+// INotificationService: 通知服务
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
+// IOpenerService: URL 打开服务
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
+// product: 产品配置（包含品牌信息等）
 import product from '../../../../../platform/product/common/product.js';
+// ITelemetryService: 遥测服务
 import { ITelemetryService } from '../../../../../platform/telemetry/common/telemetry.js';
+
+// ---------- 工作台服务 ----------
+// ToggleTitleBarConfigAction: 切换标题栏配置的操作
 import { ToggleTitleBarConfigAction } from '../../../../browser/parts/titlebar/titlebarActions.js';
+// ActiveEditorContext: 活动编辑器上下文；IsCompactTitleBarContext: 紧凑标题栏上下文
 import { ActiveEditorContext, IsCompactTitleBarContext } from '../../../../common/contextkeys.js';
+// IWorkbenchContribution: 工作台贡献点接口
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
+// IViewDescriptorService: 视图描述符服务；ViewContainerLocation: 视图容器位置
 import { IViewDescriptorService, ViewContainerLocation } from '../../../../common/views.js';
+// ChatEntitlement: 聊天权限；IChatEntitlementService: 聊天权限服务
 import { ChatEntitlement, IChatEntitlementService } from '../../../../services/chat/common/chatEntitlementService.js';
+// AUX_WINDOW_GROUP: 辅助窗口组
 import { AUX_WINDOW_GROUP } from '../../../../services/editor/common/editorService.js';
+// IHostService: 主机服务（截图等）
 import { IHostService } from '../../../../services/host/browser/host.js';
+// IWorkbenchLayoutService: 布局服务；Parts: 工作台各部分
 import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
+// IPreferencesService: 偏好设置服务
 import { IPreferencesService } from '../../../../services/preferences/common/preferences.js';
+// IViewsService: 视图服务
 import { IViewsService } from '../../../../services/views/common/viewsService.js';
+
+// ---------- 扩展相关 ----------
+// EXTENSIONS_CATEGORY: 扩展分类；IExtensionsWorkbenchService: 扩展服务
 import { EXTENSIONS_CATEGORY, IExtensionsWorkbenchService } from '../../../extensions/common/extensions.js';
+
+// ---------- 源代码管理 (SCM) 相关 ----------
+// SCM 历史项变更范围内容提供者和 URI 字段
 import { SCMHistoryItemChangeRangeContentProvider, ScmHistoryItemChangeRangeUriFields } from '../../../scm/browser/scmHistoryChatContext.js';
+// ISCMService: 源代码管理服务
 import { ISCMService } from '../../../scm/common/scm.js';
+
+// ---------- 聊天功能相关 ----------
+// IChatAgentResult: 聊天代理结果；IChatAgentService: 聊天代理服务
 import { IChatAgentResult, IChatAgentService } from '../../common/participants/chatAgents.js';
+// ChatContextKeys: 聊天上下文键
 import { ChatContextKeys } from '../../common/actions/chatContextKeys.js';
+// ModifiedFileEntryState: 修改文件条目状态
 import { ModifiedFileEntryState } from '../../common/editing/chatEditingService.js';
+// IChatModel: 聊天模型；IChatResponseModel: 聊天响应模型
 import { IChatModel, IChatResponseModel } from '../../common/model/chatModel.js';
+// ChatMode: 聊天模式；IChatMode: 聊天模式接口；IChatModeService: 聊天模式服务
 import { ChatMode, IChatMode, IChatModeService } from '../../common/chatModes.js';
+// IChatService: 聊天服务
 import { IChatService } from '../../common/chatService/chatService.js';
+// SCM 历史项变更相关的变量条目
 import { ISCMHistoryItemChangeRangeVariableEntry, ISCMHistoryItemChangeVariableEntry } from '../../common/attachments/chatVariableEntries.js';
+// 聊天视图模型相关
 import { IChatRequestViewModel, IChatResponseViewModel, isRequestVM } from '../../common/model/chatViewModel.js';
+// IChatWidgetHistoryService: 聊天历史服务
 import { IChatWidgetHistoryService } from '../../common/widget/chatWidgetHistoryService.js';
+// 聊天常量：代理位置、配置、模式类型
 import { ChatAgentLocation, ChatConfiguration, ChatModeKind } from '../../common/constants.js';
+// 语言模型相关
 import { ILanguageModelChatSelector, ILanguageModelsService } from '../../common/languageModels.js';
+// Copilot 使用统计
 import { CopilotUsageExtensionFeatureId } from '../../common/languageModelStats.js';
+// 工具确认服务
 import { ILanguageModelToolsConfirmationService } from '../../common/tools/languageModelToolsConfirmationService.js';
+// 工具服务
 import { ILanguageModelToolsService } from '../../common/tools/languageModelToolsService.js';
+// 聊天视图 ID 和小部件服务
 import { ChatViewId, IChatWidget, IChatWidgetService } from '../chat.js';
+// 聊天编辑器选项
 import { IChatEditorOptions } from '../widgetHosts/editor/chatEditor.js';
+// 聊天编辑器输入
 import { ChatEditorInput, showClearEditingSessionConfirmation } from '../widgetHosts/editor/chatEditorInput.js';
+// 截图转换工具
 import { convertBufferToScreenshotVariable } from '../attachments/chatScreenshotContext.js';
 
+// ============================================================================
+// 常量定义 - Constants Definition
+// ============================================================================
+
+/**
+ * CHAT_CATEGORY - 聊天命令分类
+ * 在命令面板中显示为 "Chat: xxx"
+ * localize2 返回包含 value（本地化）和 original（原文）的对象
+ */
 export const CHAT_CATEGORY = localize2('chat.category', 'Chat');
 
+/**
+ * 聊天操作的命令 ID 常量
+ * 这些 ID 用于：
+ * 1. 命令面板搜索
+ * 2. 快捷键绑定
+ * 3. API 调用 (commandService.executeCommand)
+ */
+// 新建聊天会话
 export const ACTION_ID_NEW_CHAT = `workbench.action.chat.newChat`;
+// 新建编辑会话
 export const ACTION_ID_NEW_EDIT_SESSION = `workbench.action.chat.newEditSession`;
+// 打开聊天（旧 ID，保留兼容性）
 export const ACTION_ID_OPEN_CHAT = 'workbench.action.openChat';
+// 打开聊天（新 ID）
 export const CHAT_OPEN_ACTION_ID = 'workbench.action.chat.open';
+// 触发聊天设置流程
 export const CHAT_SETUP_ACTION_ID = 'workbench.action.chat.triggerSetup';
+// 触发支持匿名用户的设置流程
 export const CHAT_SETUP_SUPPORT_ANONYMOUS_ACTION_ID = 'workbench.action.chat.triggerSetupSupportAnonymousAction';
+// 切换聊天面板显示/隐藏（内部使用，不导出）
 const TOGGLE_CHAT_ACTION_ID = 'workbench.action.chat.toggle';
 
+// ============================================================================
+// 接口定义 - Interface Definitions
+// ============================================================================
+
+/**
+ * IChatViewOpenOptions - 打开聊天视图的选项接口
+ *
+ * 【使用场景】
+ * 当通过代码打开聊天视图时，可以传入这些选项来：
+ * - 预填充查询内容
+ * - 附加文件或截图作为上下文
+ * - 指定聊天模式（Ask/Edit/Agent）
+ * - 选择特定的语言模型
+ *
+ * 【示例用法】
+ * ```typescript
+ * commandService.executeCommand('workbench.action.chat.open', {
+ *   query: '帮我重构这段代码',
+ *   mode: 'agent',
+ *   attachFiles: [fileUri]
+ * });
+ * ```
+ */
 export interface IChatViewOpenOptions {
 	/**
-	 * The query for chat.
+	 * query - 聊天查询内容
+	 * 这是用户要发送给 AI 的问题或指令
 	 */
 	query: string;
+
 	/**
-	 * Whether the query is partial and will await more input from the user.
+	 * isPartialQuery - 是否是部分查询
+	 * 如果为 true，查询会填充到输入框但不会自动发送
+	 * 用户可以继续编辑后再发送
 	 */
 	isPartialQuery?: boolean;
+
 	/**
-	 * A list of tools IDs with `canBeReferencedInPrompt` that will be resolved and attached if they exist.
+	 * toolIds - 要附加的工具 ID 列表
+	 * 这些工具必须有 canBeReferencedInPrompt 标志
+	 * 系统会解析这些工具并附加到聊天上下文中
 	 */
 	toolIds?: string[];
+
 	/**
-	 * Any previous chat requests and responses that should be shown in the chat view.
+	 * previousRequests - 之前的请求和响应
+	 * 用于在聊天视图中显示历史对话
+	 * 这对于从其他地方恢复聊天会话很有用
 	 */
 	previousRequests?: IChatViewOpenRequestEntry[];
+
 	/**
-	 * Whether a screenshot of the focused window should be taken and attached
+	 * attachScreenshot - 是否附加屏幕截图
+	 * 如果为 true，会截取当前窗口的截图并作为上下文附加
+	 * 这对于 UI 相关的问题很有用
 	 */
 	attachScreenshot?: boolean;
+
 	/**
-	 * A list of file URIs to attach to the chat as context.
+	 * attachFiles - 要附加的文件列表
+	 * 可以是简单的 URI，或者包含特定范围的对象
+	 * 范围可以指定文件中的特定行
 	 */
 	attachFiles?: (URI | { uri: URI; range: IRange })[];
+
 	/**
-	 * A list of source control history item changes to attach to the chat as context.
+	 * attachHistoryItemChanges - 要附加的 SCM 历史项变更
+	 * 用于将 Git 提交的变更作为上下文附加到聊天中
 	 */
 	attachHistoryItemChanges?: { uri: URI; historyItemId: string }[];
+
 	/**
-	 * A list of source control history item change ranges to attach to the chat as context.
+	 * attachHistoryItemChangeRanges - 要附加的 SCM 历史项变更范围
+	 * 用于将一系列 Git 提交的变更作为上下文附加
+	 * start 和 end 定义了提交范围
 	 */
 	attachHistoryItemChangeRanges?: {
 		start: { uri: URI; historyItemId: string };
 		end: { uri: URI; historyItemId: string };
 	}[];
+
 	/**
-	 * The mode ID or name to open the chat in.
+	 * mode - 聊天模式
+	 * 可以是 ChatModeKind 枚举值（Ask/Edit/Agent）
+	 * 或者是模式的字符串名称
 	 */
 	mode?: ChatModeKind | string;
 
 	/**
-	 * The language model selector to use for the chat.
-	 * An Error will be thrown if there's no match. If there are multiple
-	 * matches, the first match will be used.
+	 * modelSelector - 语言模型选择器
 	 *
-	 * Examples:
+	 * 用于指定使用哪个语言模型
+	 * 如果找不到匹配的模型会抛出错误
+	 * 如果有多个匹配，使用第一个
 	 *
-	 * ```
-	 * {
-	 *   id: 'claude-sonnet-4',
-	 *   vendor: 'copilot'
-	 * }
-	 * ```
+	 * 【示例】
+	 * 使用 Copilot 的 claude-sonnet-4：
+	 * { id: 'claude-sonnet-4', vendor: 'copilot' }
 	 *
-	 * Use `claude-sonnet-4` from any vendor:
-	 *
-	 * ```
-	 * {
-	 *   id: 'claude-sonnet-4',
-	 * }
-	 * ```
+	 * 使用任何供应商的 claude-sonnet-4：
+	 * { id: 'claude-sonnet-4' }
 	 */
 	modelSelector?: ILanguageModelChatSelector;
 
 	/**
-	 * Wait to resolve the command until the chat response reaches a terminal state (complete, error, or pending user confirmation, etc.).
+	 * blockOnResponse - 是否阻塞等待响应
+	 * 如果为 true，命令会等待 AI 响应完成后才返回
+	 * 响应完成包括：完成、错误、等待用户确认等终态
 	 */
 	blockOnResponse?: boolean;
 }
 
+/**
+ * IChatViewOpenRequestEntry - 聊天请求条目接口
+ * 用于表示一个请求-响应对
+ */
 export interface IChatViewOpenRequestEntry {
+	// 用户的请求内容
 	request: string;
+	// AI 的响应内容
 	response: string;
 }
 
+/**
+ * CHAT_CONFIG_MENU_ID - 聊天配置菜单的 ID
+ *
+ * MenuId 是 VS Code 菜单系统的标识符
+ * 创建新的 MenuId 可以定义一个新的菜单位置
+ * 其他命令可以通过这个 ID 将自己添加到这个菜单中
+ */
 export const CHAT_CONFIG_MENU_ID = new MenuId('workbench.chat.menu.config');
 
+/**
+ * OPEN_CHAT_QUOTA_EXCEEDED_DIALOG - 配额超限对话框命令 ID
+ * 当用户的聊天配额用完时，显示此对话框
+ */
 const OPEN_CHAT_QUOTA_EXCEEDED_DIALOG = 'workbench.action.chat.openQuotaExceededDialog';
 
+// ============================================================================
+// 核心 Action 类 - Core Action Classes
+// ============================================================================
+
+/**
+ * OpenChatGlobalAction - 打开聊天的全局操作（抽象基类）
+ *
+ * 【设计模式】
+ * 这是一个抽象类，定义了打开聊天视图的通用逻辑。
+ * 具体的子类（如 PrimaryOpenChatGlobalAction、ModeOpenChatGlobalAction）
+ * 继承此类并提供特定的配置。
+ *
+ * 【功能说明】
+ * 1. 打开或聚焦聊天视图
+ * 2. 切换聊天模式（Ask/Edit/Agent）
+ * 3. 附加上下文（文件、截图、工具等）
+ * 4. 发送查询并可选地等待响应
+ *
+ * 【继承关系】
+ * OpenChatGlobalAction extends Action2
+ *   ├── PrimaryOpenChatGlobalAction（主打开操作）
+ *   └── ModeOpenChatGlobalAction（按模式打开操作）
+ */
 abstract class OpenChatGlobalAction extends Action2 {
+	/**
+	 * 构造函数
+	 *
+	 * @param overrides - 覆盖配置，包含 keybinding、title、id、menu
+	 * @param mode - 可选的聊天模式，如果指定则会切换到该模式
+	 */
 	constructor(overrides: Pick<ICommandPaletteOptions, 'keybinding' | 'title' | 'id' | 'menu'>, private readonly mode?: IChatMode) {
 		super({
+			// 展开传入的覆盖配置
 			...overrides,
+			// 使用聊天闪烁图标
 			icon: Codicon.chatSparkle,
+			// 在命令面板（F1）中显示
 			f1: true,
+			// 命令分类为 Chat
 			category: CHAT_CATEGORY,
+			// 前提条件：聊天功能未隐藏且未禁用
 			precondition: ContextKeyExpr.and(
 				ChatContextKeys.Setup.hidden.negate(),
 				ChatContextKeys.Setup.disabled.negate()
@@ -173,20 +403,40 @@ abstract class OpenChatGlobalAction extends Action2 {
 		});
 	}
 
+	/**
+	 * run() - 执行打开聊天的核心逻辑
+	 *
+	 * 【执行流程】
+	 * 1. 解析参数（字符串或选项对象）
+	 * 2. 获取或显示聊天小部件
+	 * 3. 切换聊天模式（如果指定）
+	 * 4. 设置语言模型（如果指定）
+	 * 5. 添加历史请求（如果有）
+	 * 6. 附加上下文（截图、文件、SCM 历史等）
+	 * 7. 发送查询（如果有）
+	 * 8. 附加工具（如果有）
+	 * 9. 可选地等待响应完成
+	 *
+	 * @param accessor - 服务访问器
+	 * @param opts - 字符串（简单查询）或 IChatViewOpenOptions 对象
+	 * @returns 聊天代理结果，或 undefined
+	 */
 	override async run(accessor: ServicesAccessor, opts?: string | IChatViewOpenOptions): Promise<IChatAgentResult & { type?: 'confirmation' } | undefined> {
+		// 参数标准化：如果是字符串，转换为选项对象
 		opts = typeof opts === 'string' ? { query: opts } : opts;
 
-		const chatService = accessor.get(IChatService);
-		const widgetService = accessor.get(IChatWidgetService);
-		const toolsService = accessor.get(ILanguageModelToolsService);
-		const hostService = accessor.get(IHostService);
-		const chatAgentService = accessor.get(IChatAgentService);
-		const instaService = accessor.get(IInstantiationService);
-		const commandService = accessor.get(ICommandService);
-		const chatModeService = accessor.get(IChatModeService);
-		const fileService = accessor.get(IFileService);
-		const languageModelService = accessor.get(ILanguageModelsService);
-		const scmService = accessor.get(ISCMService);
+		// ========== 获取所需服务 ==========
+		const chatService = accessor.get(IChatService);           // 聊天核心服务
+		const widgetService = accessor.get(IChatWidgetService);   // 聊天小部件服务
+		const toolsService = accessor.get(ILanguageModelToolsService);  // 工具服务
+		const hostService = accessor.get(IHostService);           // 主机服务（截图）
+		const chatAgentService = accessor.get(IChatAgentService); // 聊天代理服务
+		const instaService = accessor.get(IInstantiationService); // 实例化服务
+		const commandService = accessor.get(ICommandService);     // 命令服务
+		const chatModeService = accessor.get(IChatModeService);   // 聊天模式服务
+		const fileService = accessor.get(IFileService);           // 文件服务
+		const languageModelService = accessor.get(ILanguageModelsService); // 语言模型服务
+		const scmService = accessor.get(ISCMService);             // 源代码管理服务
 
 		let chatWidget = widgetService.lastFocusedWidget;
 		// When this was invoked to switch to a mode via keybinding, and some chat widget is focused, use that one.
@@ -495,68 +745,11 @@ export function registerChatActions() {
 	});
 
 
-	registerAction2(class NewChatEditorAction extends Action2 {
-		constructor() {
-			super({
-				id: ACTION_ID_OPEN_CHAT,
-				title: localize2('interactiveSession.open', "New Chat Editor"),
-				icon: Codicon.plus,
-				f1: true,
-				category: CHAT_CATEGORY,
-				precondition: ChatContextKeys.enabled,
-				keybinding: {
-					weight: KeybindingWeight.WorkbenchContrib,
-					primary: KeyMod.CtrlCmd | KeyCode.KeyN,
-					when: ContextKeyExpr.and(ChatContextKeys.inChatSession, ChatContextKeys.inChatEditor)
-				},
-				menu: [{
-					id: MenuId.ChatTitleBarMenu,
-					group: 'b_new',
-					order: 0
-				}, {
-					id: MenuId.ChatNewMenu,
-					group: '2_new',
-					order: 2
-				}, {
-					id: MenuId.EditorTitle,
-					group: 'navigation',
-					when: ContextKeyExpr.and(ActiveEditorContext.isEqualTo(ChatEditorInput.EditorID), ChatContextKeys.lockedToCodingAgent.negate()),
-					order: 1
-				}],
-			});
-		}
+	// New Chat Editor action removed
+	// registerAction2(class NewChatEditorAction extends Action2 { ... });
 
-		async run(accessor: ServicesAccessor) {
-			const widgetService = accessor.get(IChatWidgetService);
-			await widgetService.openSession(ChatEditorInput.getNewEditorUri(), undefined, { pinned: true } satisfies IChatEditorOptions);
-		}
-	});
-
-	registerAction2(class NewChatWindowAction extends Action2 {
-		constructor() {
-			super({
-				id: `workbench.action.newChatWindow`,
-				title: localize2('interactiveSession.newChatWindow', "New Chat Window"),
-				f1: true,
-				category: CHAT_CATEGORY,
-				precondition: ChatContextKeys.enabled,
-				menu: [{
-					id: MenuId.ChatTitleBarMenu,
-					group: 'b_new',
-					order: 1
-				}, {
-					id: MenuId.ChatNewMenu,
-					group: '2_new',
-					order: 3
-				}]
-			});
-		}
-
-		async run(accessor: ServicesAccessor) {
-			const widgetService = accessor.get(IChatWidgetService);
-			await widgetService.openSession(ChatEditorInput.getNewEditorUri(), AUX_WINDOW_GROUP, { pinned: true, auxiliary: { compact: true, bounds: { width: 640, height: 640 } } } satisfies IChatEditorOptions);
-		}
-	});
+	// New Chat Window action removed
+	// registerAction2(class NewChatWindowAction extends Action2 { ... });
 
 	registerAction2(class ClearChatInputHistoryAction extends Action2 {
 		constructor() {

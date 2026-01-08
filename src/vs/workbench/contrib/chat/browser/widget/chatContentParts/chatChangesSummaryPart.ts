@@ -3,35 +3,97 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * ============================================================================
+ * chatChangesSummaryPart.ts - 文件更改摘要内容部件
+ * ============================================================================
+ *
+ * 【文件用途】
+ * 本文件定义了显示检查点（Checkpoint）文件更改摘要的 UI 组件。
+ * 当 AI 编辑会话修改了多个文件时，此组件会显示更改的文件列表和差异统计。
+ *
+ * 【核心功能】
+ * 1. 显示已更改的文件列表
+ * 2. 显示每个文件的增删行数统计（+N/-M）
+ * 3. 提供可折叠的文件列表视图
+ * 4. 支持点击查看单个文件差异
+ * 5. 支持"查看所有更改"打开多文件差异编辑器
+ *
+ * 【相关概念】
+ * - Checkpoint（检查点）：AI 编辑会话中的一个保存点
+ * - EditSession（编辑会话）：AI 辅助编辑的工作会话
+ * - MultiDiffEditor：VS Code 的多文件差异查看器
+ *
+ * 【学习要点】
+ * 1. 如何使用 WorkbenchList 创建虚拟化列表
+ * 2. 如何使用 Observable 响应数据变化
+ * 3. 如何实现可折叠的列表 UI
+ * 4. 如何打开多文件差异编辑器
+ */
+
+// ============================================================================
+// 导入依赖 - Import Dependencies
+// ============================================================================
+
+// dom: DOM 操作工具
 import * as dom from '../../../../../../base/browser/dom.js';
+// $: DOM 创建辅助函数
 import { $ } from '../../../../../../base/browser/dom.js';
+// ButtonWithIcon: 带图标的按钮
 import { ButtonWithIcon } from '../../../../../../base/browser/ui/button/button.js';
+// 列表渲染器和委托接口
 import { IListRenderer, IListVirtualDelegate } from '../../../../../../base/browser/ui/list/list.js';
+// Codicon: VS Code 图标库
 import { Codicon } from '../../../../../../base/common/codicons.js';
+// Emitter: 事件发射器
 import { Emitter } from '../../../../../../base/common/event.js';
+// Iterable: 可迭代工具
 import { Iterable } from '../../../../../../base/common/iterator.js';
+// Disposable: 资源释放基类
 import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../../../base/common/lifecycle.js';
+// autorun/IObservable: 响应式编程工具
 import { autorun, IObservable } from '../../../../../../base/common/observable.js';
+// isEqual: 资源比较函数
 import { isEqual } from '../../../../../../base/common/resources.js';
+// ThemeIcon: 主题图标
 import { ThemeIcon } from '../../../../../../base/common/themables.js';
+// URI: 统一资源标识符
 import { URI } from '../../../../../../base/common/uri.js';
+// localize2: 国际化函数
 import { localize2 } from '../../../../../../nls.js';
+// FileKind: 文件类型枚举
 import { FileKind } from '../../../../../../platform/files/common/files.js';
+// IHoverService: 悬停服务
 import { IHoverService } from '../../../../../../platform/hover/browser/hover.js';
+// IInstantiationService: 实例化服务
 import { IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
+// WorkbenchList: 工作台列表组件
 import { WorkbenchList } from '../../../../../../platform/list/browser/listService.js';
+// IThemeService: 主题服务
 import { IThemeService } from '../../../../../../platform/theme/common/themeService.js';
+// IResourceLabel: 资源标签接口
 import { IResourceLabel, ResourceLabels } from '../../../../../browser/labels.js';
+// IEditorGroupsService: 编辑器组服务
 import { IEditorGroupsService } from '../../../../../services/editor/common/editorGroupsService.js';
+// IEditorService: 编辑器服务
 import { IEditorService } from '../../../../../services/editor/common/editorService.js';
+// createFileIconThemableTreeContainerScope: 文件图标主题作用域
 import { createFileIconThemableTreeContainerScope } from '../../../../files/browser/views/explorerView.js';
+// MultiDiffEditorInput: 多文件差异编辑器输入
 import { MultiDiffEditorInput } from '../../../../multiDiffEditor/browser/multiDiffEditorInput.js';
+// MultiDiffEditorItem: 多文件差异编辑器项
 import { MultiDiffEditorItem } from '../../../../multiDiffEditor/browser/multiDiffSourceResolverService.js';
+// 编辑会话相关类型
 import { IChatEditingSession, IEditSessionEntryDiff } from '../../../common/editing/chatEditingService.js';
+// IChatService: 聊天服务
 import { IChatService } from '../../../common/chatService/chatService.js';
+// 聊天视图模型相关类型
 import { IChatChangesSummaryPart as IChatFileChangesSummaryPart, IChatRendererContent } from '../../../common/model/chatViewModel.js';
+// ChatTreeItem: 聊天树项类型
 import { ChatTreeItem } from '../../chat.js';
+// ResourcePool: 资源池
 import { ResourcePool } from './chatCollections.js';
+// 聊天内容部件相关接口
 import { IChatContentPart, IChatContentPartRenderContext } from './chatContentParts.js';
 
 export class ChatCheckpointFileChangesSummaryContentPart extends Disposable implements IChatContentPart {

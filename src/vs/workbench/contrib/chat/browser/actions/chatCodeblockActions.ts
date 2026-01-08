@@ -3,88 +3,217 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * ============================================================================
+ * chatCodeblockActions.ts - 聊天代码块操作模块
+ * ============================================================================
+ *
+ * 【文件用途】
+ * 本文件定义了与聊天响应中代码块相关的所有操作。
+ * 当 AI 返回包含代码的响应时，用户可以对这些代码块执行各种操作。
+ *
+ * 【核心功能】
+ * 1. CopyCodeBlockAction - 复制代码块内容到剪贴板
+ * 2. ApplyInEditorAction - 将代码应用到编辑器
+ * 3. InsertIntoNewFileAction - 将代码插入新文件
+ * 4. RunInTerminalAction - 在终端中运行代码（针对 Shell 脚本）
+ * 5. NextCodeBlockAction / PreviousCodeBlockAction - 导航代码块
+ * 6. ApplyEditsCompareBlockAction - 应用比较编辑
+ * 7. DiscardEditsCompareBlockAction - 丢弃比较编辑
+ *
+ * 【Shell 语言支持】
+ * 支持在终端运行的语言：fish, ps1, pwsh, powershell, sh, shellscript, zsh
+ *
+ * 【学习要点】
+ * 1. 如何为聊天 UI 的特定部分（代码块）创建操作
+ * 2. 如何使用 MenuId.ChatCodeBlock 注册菜单项
+ * 3. 如何处理代码块的上下文信息
+ * 4. 如何与终端服务交互运行代码
+ */
+
+// ============================================================================
+// 导入依赖 - Import Dependencies
+// ============================================================================
+
+// AsyncIterableObject: 异步可迭代对象，用于处理流式数据
 import { AsyncIterableObject } from '../../../../../base/common/async.js';
+// CancellationToken: 取消令牌，用于取消异步操作
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
+// Codicon: VS Code 图标库
 import { Codicon } from '../../../../../base/common/codicons.js';
+// KeyCode/KeyMod: 按键码和修饰键
 import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
+// Disposable: 资源释放基类；markAsSingleton: 标记为单例
 import { Disposable, markAsSingleton } from '../../../../../base/common/lifecycle.js';
+// ICodeEditor: 代码编辑器接口
 import { ICodeEditor } from '../../../../../editor/browser/editorBrowser.js';
+// ServicesAccessor: 服务访问器
 import { ServicesAccessor } from '../../../../../editor/browser/editorExtensions.js';
+// ICodeEditorService: 代码编辑器服务
 import { ICodeEditorService } from '../../../../../editor/browser/services/codeEditorService.js';
+// EditorContextKeys: 编辑器上下文键
 import { EditorContextKeys } from '../../../../../editor/common/editorContextKeys.js';
+// CopyAction: 编辑器复制操作
 import { CopyAction } from '../../../../../editor/contrib/clipboard/browser/clipboard.js';
+// localize/localize2: 国际化函数
 import { localize, localize2 } from '../../../../../nls.js';
+// IActionViewItemService: 操作视图项服务
 import { IActionViewItemService } from '../../../../../platform/actions/browser/actionViewItemService.js';
+// MenuEntryActionViewItem: 菜单条目操作视图项
 import { MenuEntryActionViewItem } from '../../../../../platform/actions/browser/menuEntryActionViewItem.js';
+// Action2/MenuId/registerAction2: 操作系统核心组件
 import { Action2, MenuId, MenuItemAction, registerAction2 } from '../../../../../platform/actions/common/actions.js';
+// IClipboardService: 剪贴板服务
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
+// ContextKeyExpr: 上下文键表达式
 import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
+// IInstantiationService: 实例化服务
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+// KeybindingWeight: 快捷键权重
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
+// ILabelService: 标签服务（用于格式化路径显示）
 import { ILabelService } from '../../../../../platform/label/common/label.js';
+// TerminalLocation: 终端位置枚举
 import { TerminalLocation } from '../../../../../platform/terminal/common/terminal.js';
+// IWorkbenchContribution: 工作台贡献点接口
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
+// IUntitledTextResourceEditorInput: 未命名文本资源编辑器输入
 import { IUntitledTextResourceEditorInput } from '../../../../common/editor.js';
+// IEditorService: 编辑器服务
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
+// accessibleViewInCodeBlock: 代码块无障碍视图配置
 import { accessibleViewInCodeBlock } from '../../../accessibility/browser/accessibilityConfiguration.js';
+// IAiEditTelemetryService: AI 编辑遥测服务
 import { IAiEditTelemetryService } from '../../../editTelemetry/browser/telemetry/aiEditTelemetry/aiEditTelemetryService.js';
+// EditDeltaInfo: 编辑增量信息
 import { EditDeltaInfo } from '../../../../../editor/common/textModelEditSource.js';
+// reviewEdits: 审查编辑函数
 import { reviewEdits } from '../../../inlineChat/browser/inlineChatController.js';
+// 终端服务接口
 import { ITerminalEditorService, ITerminalGroupService, ITerminalService } from '../../../terminal/browser/terminal.js';
+// ChatContextKeys: 聊天上下文键
 import { ChatContextKeys } from '../../common/actions/chatContextKeys.js';
+// ChatCopyKind: 聊天复制类型；IChatService: 聊天服务
 import { ChatCopyKind, IChatService } from '../../common/chatService/chatService.js';
+// 聊天视图模型相关
 import { IChatRequestViewModel, IChatResponseViewModel, isRequestVM, isResponseVM } from '../../common/model/chatViewModel.js';
+// ChatAgentLocation: 聊天代理位置
 import { ChatAgentLocation } from '../../common/constants.js';
+// 聊天小部件服务和代码块上下文提供者服务
 import { IChatCodeBlockContextProviderService, IChatWidgetService } from '../chat.js';
+// 代码块部分的上下文接口
 import { DefaultChatTextEditor, ICodeBlockActionContext, ICodeCompareBlockActionContext } from '../widget/chatContentParts/codeBlockPart.js';
+// 聊天分类常量
 import { CHAT_CATEGORY } from './chatActions.js';
+// 代码块操作类
 import { ApplyCodeBlockOperation, InsertCodeBlockOperation } from './codeBlockOperations.js';
 
+// ============================================================================
+// 常量和类型定义 - Constants and Type Definitions
+// ============================================================================
+
+/**
+ * shellLangIds - 支持在终端运行的 Shell 语言 ID 列表
+ *
+ * 当代码块的语言是这些语言之一时，
+ * 会显示"在终端中运行"按钮而不是"应用到编辑器"按钮
+ */
 const shellLangIds = [
-	'fish',
-	'ps1',
-	'pwsh',
-	'powershell',
-	'sh',
-	'shellscript',
-	'zsh'
+	'fish',        // Fish shell
+	'ps1',         // PowerShell 脚本
+	'pwsh',        // PowerShell Core
+	'powershell',  // Windows PowerShell
+	'sh',          // Bourne shell
+	'shellscript', // 通用 Shell 脚本
+	'zsh'          // Z shell
 ];
 
+/**
+ * IChatCodeBlockActionContext - 聊天代码块操作上下文接口
+ *
+ * 继承自 ICodeBlockActionContext，添加了对聊天响应视图模型的引用
+ * 用于在操作中访问聊天响应的完整信息
+ */
 export interface IChatCodeBlockActionContext extends ICodeBlockActionContext {
+	// 聊天响应视图模型
 	element: IChatResponseViewModel;
 }
 
+/**
+ * isCodeBlockActionContext() - 类型守卫函数
+ *
+ * 检查一个未知对象是否是 ICodeBlockActionContext 类型
+ * 用于运行时类型检查
+ */
 export function isCodeBlockActionContext(thing: unknown): thing is ICodeBlockActionContext {
 	return typeof thing === 'object' && thing !== null && 'code' in thing && 'element' in thing;
 }
 
+/**
+ * isCodeCompareBlockActionContext() - 类型守卫函数
+ *
+ * 检查一个未知对象是否是 ICodeCompareBlockActionContext 类型
+ * 用于代码比较块的类型检查
+ */
 export function isCodeCompareBlockActionContext(thing: unknown): thing is ICodeCompareBlockActionContext {
 	return typeof thing === 'object' && thing !== null && 'element' in thing;
 }
 
+/**
+ * isResponseFiltered() - 检查响应是否被过滤
+ *
+ * 当 AI 响应因安全原因被过滤时，不应允许复制或应用代码
+ */
 function isResponseFiltered(context: ICodeBlockActionContext) {
 	return isResponseVM(context.element) && context.element.errorDetails?.responseIsFiltered;
 }
 
+// ============================================================================
+// 抽象基类 - Abstract Base Class
+// ============================================================================
+
+/**
+ * ChatCodeBlockAction - 聊天代码块操作抽象基类
+ *
+ * 【设计模式】
+ * 模板方法模式：定义操作的骨架，子类实现具体逻辑
+ *
+ * 【工作流程】
+ * 1. run() 方法接收参数，尝试获取代码块上下文
+ * 2. 如果参数不是上下文，从当前编辑器获取上下文
+ * 3. 调用 runWithContext() 执行具体操作
+ */
 abstract class ChatCodeBlockAction extends Action2 {
+	/**
+	 * run() - 执行操作
+	 *
+	 * @param accessor - 服务访问器
+	 * @param args - 参数，通常第一个是代码块上下文
+	 */
 	run(accessor: ServicesAccessor, ...args: unknown[]) {
 		let context = args[0];
+
+		// 如果参数不是代码块上下文，尝试从编辑器获取
 		if (!isCodeBlockActionContext(context)) {
 			const codeEditorService = accessor.get(ICodeEditorService);
+			// 获取当前聚焦或活动的编辑器
 			const editor = codeEditorService.getFocusedCodeEditor() || codeEditorService.getActiveCodeEditor();
 			if (!editor) {
 				return;
 			}
 
+			// 从编辑器获取上下文
 			context = getContextFromEditor(editor, accessor);
 			if (!isCodeBlockActionContext(context)) {
 				return;
 			}
 		}
 
+		// 调用子类实现的具体操作
 		return this.runWithContext(accessor, context);
 	}
 
+	// 子类必须实现的抽象方法
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	abstract runWithContext(accessor: ServicesAccessor, context: ICodeBlockActionContext): any;
 }

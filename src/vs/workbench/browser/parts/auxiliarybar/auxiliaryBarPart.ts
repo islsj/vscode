@@ -231,7 +231,7 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 	}
 
 	protected shouldShowCompositeBar(): boolean {
-		return this.configuration.position !== ActivityBarPosition.HIDDEN;
+		return false; // Always show title label like EXPLORER instead of tabs
 	}
 
 	protected getCompositeBarPosition(): CompositeBarPosition {

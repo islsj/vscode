@@ -1285,7 +1285,7 @@ have to be updated for changes to the rules above, or to support more deeply nes
 }
 
 .interactive-session .chat-input-container.focused {
-	border-color: var(--vscode-focusBorder);
+	border-color: transparent;
 }
 
 .chat-editor-container .monaco-editor .mtk1 {
@@ -1567,8 +1567,8 @@ have to be updated for changes to the rules above, or to support more deeply nes
 }
 
 .interactive-session .interactive-input-part {
-	margin: 0px 16px;
-	padding: 4px 0 12px 0px;
+	margin: -4px 6px;
+	padding: 4px 0 0px 0px;
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
@@ -2379,6 +2379,111 @@ have to be updated for changes to the rules above, or to support more deeply nes
 	height: 14px;
 	border-radius: 2px;
 	object-fit: cover;
+}
+
+/* Image attachment thumbnail styles */
+.chat-attached-context-attachment.chat-image-attachment,
+.interactive-session .chat-attached-context .chat-attached-context-attachment.chat-image-attachment {
+	padding: 4px;
+	border: none;
+	background: transparent;
+	overflow: visible !important;
+	height: 38px !important;
+	min-height: 38px;
+	display: inline-flex;
+	align-items: center;
+}
+
+.chat-attached-context-attachment .chat-image-thumbnail-container {
+	position: relative;
+	display: inline-block;
+	width: 30px;
+	height: 30px;
+}
+
+.chat-attached-context-attachment .chat-image-thumbnail {
+	width: 30px;
+	height: 30px;
+	border-radius: 4px;
+	object-fit: cover;
+	border: 1px solid var(--vscode-input-border);
+	display: block;
+}
+
+.chat-attached-context-attachment .chat-image-delete-btn {
+	position: absolute;
+	top: -4px;
+	right: -4px;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	font-size: 8px;
+	opacity: 0;
+	transition: opacity 0.15s, filter 0.15s;
+}
+
+.chat-attached-context-attachment .chat-image-thumbnail-container:hover .chat-image-delete-btn {
+	opacity: 1;
+}
+
+.chat-attached-context-attachment .chat-image-delete-btn:hover {
+	filter: brightness(1.3);
+}
+
+/* Image popup overlay */
+.chat-image-popup-overlay {
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	background: rgba(0, 0, 0, 0.7);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	z-index: 10000;
+}
+
+.chat-image-popup {
+	position: relative;
+	max-width: 90%;
+	max-height: 90%;
+	background: var(--vscode-editor-background);
+	border-radius: 8px;
+	padding: 8px;
+	box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+.chat-image-popup-img {
+	max-width: 100%;
+	max-height: 80vh;
+	border-radius: 4px;
+}
+
+.chat-image-popup-close {
+	position: absolute;
+	top: -10px;
+	right: -10px;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	font-size: 12px;
+}
+
+.chat-image-popup-close:hover {
+	background: var(--vscode-button-hoverBackground);
 }
 
 .chat-attached-context-attachment .chat-attached-context-custom-text {

@@ -217,6 +217,14 @@ export interface ITerminalChatService {
 	 * @returns True if the session has auto approval enabled
 	 */
 	hasChatSessionAutoApproval(chatSessionId: string): boolean;
+
+	/**
+	 * Add a session-scoped auto approve rule.
+	 * @param chatSessionId The chat session ID
+	 * @param key The rule key (command pattern)
+	 * @param value The rule value (boolean or object with approve/matchCommandLine)
+	 */
+	addSessionAutoApproveRule(chatSessionId: string, key: string, value: boolean | { approve: boolean; matchCommandLine?: boolean }): void;
 }
 
 /**

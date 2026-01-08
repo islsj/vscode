@@ -3,20 +3,71 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * ============================================================================
+ * chatCollapsibleContentPart.ts - 可折叠内容部件
+ * ============================================================================
+ *
+ * 【文件用途】
+ * 本文件定义了聊天中可折叠内容区域的抽象基类。
+ * 用于显示可以展开/折叠的辅助信息，如"使用的上下文"、"参考资料"等。
+ *
+ * 【核心功能】
+ * 1. 提供可折叠/展开的 UI 框架
+ * 2. 管理展开状态和动画
+ * 3. 支持 Markdown 标题渲染
+ * 4. 触发高度变化事件以便列表更新
+ *
+ * 【设计模式】
+ * 模板方法模式：
+ * - 基类定义折叠/展开的通用行为
+ * - 子类实现 initContent() 提供具体内容
+ * - 子类实现 hasSameContent() 进行内容比较
+ *
+ * 【使用场景】
+ * - "使用的上下文" 部分
+ * - "参考资料" 部分
+ * - "思考过程" 部分
+ *
+ * 【学习要点】
+ * 1. 如何实现可折叠 UI 组件
+ * 2. 如何使用 Observable 管理状态
+ * 3. 模板方法模式的应用
+ */
+
+// ============================================================================
+// 导入依赖 - Import Dependencies
+// ============================================================================
+
+// $: DOM 创建辅助函数
 import { $ } from '../../../../../../base/browser/dom.js';
+// ButtonWithIcon: 带图标的按钮
 import { ButtonWithIcon } from '../../../../../../base/browser/ui/button/button.js';
+// Codicon: VS Code 图标库
 import { Codicon } from '../../../../../../base/common/codicons.js';
+// Emitter: 事件发射器
 import { Emitter } from '../../../../../../base/common/event.js';
+// IMarkdownString: Markdown 字符串接口
 import { IMarkdownString, MarkdownString } from '../../../../../../base/common/htmlContent.js';
+// Disposable: 资源释放基类
 import { Disposable, IDisposable, MutableDisposable } from '../../../../../../base/common/lifecycle.js';
+// autorun/observableValue: 响应式编程工具
 import { autorun, IObservable, observableValue } from '../../../../../../base/common/observable.js';
+// IChatRendererContent: 聊天渲染内容接口
 import { IChatRendererContent } from '../../../common/model/chatViewModel.js';
+// ChatTreeItem: 聊天树项类型
 import { ChatTreeItem } from '../../chat.js';
+// 聊天内容部件相关接口
 import { IChatContentPart, IChatContentPartRenderContext } from './chatContentParts.js';
+// renderFileWidgets: 渲染文件小部件
 import { renderFileWidgets } from './chatInlineAnchorWidget.js';
+// IChatMarkdownAnchorService: Markdown 锚点服务
 import { IChatMarkdownAnchorService } from './chatMarkdownAnchorService.js';
+// IInstantiationService: 实例化服务
 import { IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
+// IMarkdownRenderer: Markdown 渲染器接口
 import { IMarkdownRenderer } from '../../../../../../platform/markdown/browser/markdownRenderer.js';
+// IRenderedMarkdown: 渲染后的 Markdown 接口
 import { IRenderedMarkdown } from '../../../../../../base/browser/markdownRenderer.js';
 
 

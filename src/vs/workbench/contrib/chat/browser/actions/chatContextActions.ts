@@ -3,53 +3,135 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * ============================================================================
+ * chatContextActions.ts - 聊天上下文操作模块
+ * ============================================================================
+ *
+ * 【文件用途】
+ * 本文件定义了将各种资源附加到聊天作为上下文的操作。
+ * 用户可以通过这些操作将文件、文件夹、选择内容、搜索结果等添加到聊天中。
+ *
+ * 【核心功能】
+ * 1. AttachContextAction - 打开上下文选择器的主操作（Ctrl+/）
+ * 2. AttachFileToChatAction - 将文件添加到聊天
+ * 3. AttachFolderToChatAction - 将文件夹添加到聊天
+ * 4. AttachSelectionToChatAction - 将编辑器选择添加到聊天
+ * 5. AttachSearchResultAction - 将搜索结果添加到聊天
+ *
+ * 【菜单位置】
+ * 这些操作出现在多个位置：
+ * - 命令面板（F1）
+ * - 文件浏览器右键菜单
+ * - 编辑器右键菜单
+ * - 搜索结果右键菜单
+ * - 聊天输入工具栏
+ *
+ * 【学习要点】
+ * 1. 如何创建多菜单注册的操作
+ * 2. 如何处理不同来源的上下文（编辑器、搜索、浏览器）
+ * 3. 如何使用 Quick Pick 创建复杂的选择器
+ */
+
+// ============================================================================
+// 导入依赖 - Import Dependencies
+// ============================================================================
+
+// asArray: 将值转换为数组
 import { asArray } from '../../../../../base/common/arrays.js';
+// DeferredPromise: 延迟 Promise；isThenable: 检查是否是 thenable
 import { DeferredPromise, isThenable } from '../../../../../base/common/async.js';
+// CancellationTokenSource: 取消令牌源
 import { CancellationTokenSource } from '../../../../../base/common/cancellation.js';
+// Codicon: VS Code 图标库
 import { Codicon } from '../../../../../base/common/codicons.js';
+// KeyCode/KeyMod: 按键码和修饰键
 import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
+// DisposableStore: 资源管理；toDisposable: 转换为 Disposable
 import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
+// Schemas: URI scheme 常量
 import { Schemas } from '../../../../../base/common/network.js';
+// autorun/observableValue: 响应式编程工具
 import { autorun, observableValue } from '../../../../../base/common/observable.js';
+// ThemeIcon: 主题图标
 import { ThemeIcon } from '../../../../../base/common/themables.js';
+// isObject: 类型检查
 import { isObject } from '../../../../../base/common/types.js';
+// URI: 统一资源标识符
 import { URI } from '../../../../../base/common/uri.js';
+// ServicesAccessor: 服务访问器
 import { ServicesAccessor } from '../../../../../editor/browser/editorExtensions.js';
+// Range: 文本范围
 import { Range } from '../../../../../editor/common/core/range.js';
+// EditorContextKeys: 编辑器上下文键
 import { EditorContextKeys } from '../../../../../editor/common/editorContextKeys.js';
+// ITextModelService: 文本模型服务
 import { ITextModelService } from '../../../../../editor/common/services/resolverService.js';
+// 符号快速访问相关
 import { AbstractGotoSymbolQuickAccessProvider, IGotoSymbolQuickPickItem } from '../../../../../editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.js';
+// localize/localize2: 国际化函数
 import { localize, localize2 } from '../../../../../nls.js';
+// Action2/MenuId/registerAction2: 操作系统核心组件
 import { Action2, MenuId, registerAction2 } from '../../../../../platform/actions/common/actions.js';
+// ICommandService: 命令服务
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+// ContextKeyExpr: 上下文键表达式
 import { ContextKeyExpr, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
+// IFileService: 文件服务
 import { IFileService } from '../../../../../platform/files/common/files.js';
+// IInstantiationService: 实例化服务
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+// IKeybindingService: 快捷键服务
 import { IKeybindingService } from '../../../../../platform/keybinding/common/keybinding.js';
+// KeybindingWeight: 快捷键权重
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
+// IListService: 列表服务
 import { IListService } from '../../../../../platform/list/browser/listService.js';
+// ILogService: 日志服务
 import { ILogService } from '../../../../../platform/log/common/log.js';
+// AnythingQuickAccessProviderRunOptions: 快速访问选项
 import { AnythingQuickAccessProviderRunOptions } from '../../../../../platform/quickinput/common/quickAccess.js';
+// Quick Pick 相关类型
 import { IQuickInputService, IQuickPickItem, IQuickPickItemWithResource, QuickPickItem } from '../../../../../platform/quickinput/common/quickInput.js';
+// 编辑器命令上下文解析
 import { resolveCommandsContext } from '../../../../browser/parts/editor/editorCommandsContext.js';
+// ResourceContextKey: 资源上下文键
 import { ResourceContextKey } from '../../../../common/contextkeys.js';
+// EditorResourceAccessor: 编辑器资源访问
 import { EditorResourceAccessor, isEditorCommandsContext, SideBySideEditor } from '../../../../common/editor.js';
+// IEditorGroupsService: 编辑器组服务
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
+// IEditorService: 编辑器服务
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
+// ExplorerFolderContext: 资源管理器文件夹上下文
 import { ExplorerFolderContext } from '../../../files/common/files.js';
+// CTX_INLINE_CHAT_V2_ENABLED: 内联聊天 V2 启用上下文
 import { CTX_INLINE_CHAT_V2_ENABLED } from '../../../inlineChat/common/inlineChat.js';
+// AnythingQuickAccessProvider: 任意快速访问提供者
 import { AnythingQuickAccessProvider } from '../../../search/browser/anythingQuickAccess.js';
+// 搜索树模型相关
 import { isSearchTreeFileMatch, isSearchTreeMatch } from '../../../search/browser/searchTreeModel/searchTreeCommon.js';
+// 符号快速访问提供者
 import { ISymbolQuickPickItem, SymbolsQuickAccessProvider } from '../../../search/browser/symbolsQuickAccess.js';
+// SearchContext: 搜索上下文键
 import { SearchContext } from '../../../search/common/constants.js';
+// ChatContextKeys: 聊天上下文键
 import { ChatContextKeys } from '../../common/actions/chatContextKeys.js';
+// 聊天变量条目类型
 import { IChatRequestVariableEntry, OmittedState } from '../../common/attachments/chatVariableEntries.js';
+// ChatAgentLocation: 聊天代理位置
 import { ChatAgentLocation, isSupportedChatFileScheme } from '../../common/constants.js';
+// 聊天小部件服务
 import { IChatWidget, IChatWidgetService, IQuickChatService } from '../chat.js';
+// 上下文选择器服务
 import { IChatContextPickerItem, IChatContextPickService, IChatContextValueItem, isChatContextPickerPickItem } from '../attachments/chatContextPickService.js';
+// isQuickChat: 检查是否是快速聊天
 import { isQuickChat } from '../widget/chatWidget.js';
+// resizeImage: 调整图片大小
 import { resizeImage } from '../chatImageUtils.js';
+// registerPromptActions: 注册提示操作
 import { registerPromptActions } from '../promptSyntax/promptFileActions.js';
+// CHAT_CATEGORY: 聊天分类
 import { CHAT_CATEGORY } from './chatActions.js';
 
 export function registerChatContextActions() {

@@ -14,7 +14,7 @@ import { IDisposable, toDisposable } from '../../../../../base/common/lifecycle.
 import { Mimes } from '../../../../../base/common/mime.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
-import { CodeDataTransfers, containsDragType, extractEditorsDropData, extractMarkerDropData, extractNotebookCellOutputDropData, extractSymbolDropData } from '../../../../../platform/dnd/browser/dnd.js';
+import { CodeDataTransfers, containsDragType, extractEditorsDropData, extractMarkerDropData, extractNotebookCellOutputDropData, extractSymbolDropData, IDraggedResourceEditorInput } from '../../../../../platform/dnd/browser/dnd.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IThemeService, Themable } from '../../../../../platform/theme/common/themeService.js';
 import { ISharedWebContentExtractorService } from '../../../../../platform/webContentExtractor/common/webContentExtractor.js';
@@ -24,6 +24,7 @@ import { IChatRequestVariableEntry } from '../../common/attachments/chatVariable
 import { IChatWidget } from '../chat.js';
 import { ChatAttachmentModel } from '../attachments/chatAttachmentModel.js';
 import { IChatAttachmentResolveService, ImageTransferData } from '../attachments/chatAttachmentResolveService.js';
+import { ChatDynamicVariableModel } from '../attachments/chatDynamicVariables.js';
 import { IChatInputStyles } from './input/chatInputPart.js';
 import { convertStringToUInt8Array } from '../chatImageUtils.js';
 
@@ -178,7 +179,77 @@ export class ChatDragAndDrop extends Themable {
 			return;
 		}
 
-		this.attachmentModel.addContext(...contexts);
+		// Separate images from files
+		const images: IChatRequestVariableEntry[] = [];
+		const files: IChatRequestVariableEntry[] = [];
+
+		for (const context of contexts) {
+			if (context.kind === 'image') {
+				images.push(context);
+			} else if (context.kind === 'file' || context.kind === 'directory') {
+				files.push(context);
+			} else {
+				// Other types go to attachment model
+				this.attachmentModel.addContext(context);
+			}
+		}
+
+		// Add images to attachment model (displayed as thumbnails at top)
+		if (images.length > 0) {
+			this.attachmentModel.addContext(...images);
+		}
+
+		// Insert files as @filename in the editor with dynamic variable styling
+		if (files.length > 0) {
+			const widget = this.widgetRef();
+			if (widget) {
+				const editor = widget.inputEditor;
+				const position = editor.getPosition();
+				if (position) {
+					const dynamicVariableModel = widget.getContrib<ChatDynamicVariableModel>(ChatDynamicVariableModel.ID);
+
+					for (const file of files) {
+						const currentPosition = editor.getPosition() || position;
+						const displayName = `@${file.name}`;
+
+						// Insert text with a space after
+						editor.executeEdits('chatInsertFile', [{
+							range: {
+								startLineNumber: currentPosition.lineNumber,
+								startColumn: currentPosition.column,
+								endLineNumber: currentPosition.lineNumber,
+								endColumn: currentPosition.column
+							},
+							text: displayName + ' '
+						}]);
+
+						// Add dynamic variable for styling
+						if (dynamicVariableModel) {
+							const newPosition = editor.getPosition();
+							if (newPosition) {
+								dynamicVariableModel.addReference({
+									id: file.id,
+									range: {
+										startLineNumber: currentPosition.lineNumber,
+										startColumn: currentPosition.column,
+										endLineNumber: currentPosition.lineNumber,
+										endColumn: currentPosition.column + displayName.length
+									},
+									isFile: file.kind === 'file',
+									isDirectory: file.kind === 'directory',
+									data: URI.isUri(file.value) ? file.value : file.value
+								});
+							}
+						}
+
+						// Files are tracked via dynamic variables, not attachment model
+					}
+
+					// Focus the input editor
+					editor.focus();
+				}
+			}
+		}
 	}
 
 	private updateDropFeedback(e: DragEvent, target: HTMLElement, dropType: ChatDragAndDropType | undefined): void {
@@ -266,9 +337,42 @@ export class ChatDragAndDrop extends Themable {
 
 		const editorDragData = extractEditorsDropData(e);
 		if (editorDragData.length > 0) {
-			return coalesce(await Promise.all(editorDragData.map(editorInput => {
-				return this.chatAttachmentResolveService.resolveEditorAttachContext(editorInput);
-			})));
+			// Check if any of the dragged files are images
+			const imageExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.svg', '.ico'];
+			const imageEditors: IDraggedResourceEditorInput[] = [];
+			const otherEditors: IDraggedResourceEditorInput[] = [];
+
+			for (const editor of editorDragData) {
+				const resource = editor.resource;
+				if (resource && imageExtensions.some(ext => resource.path.toLowerCase().endsWith(ext))) {
+					imageEditors.push(editor);
+				} else {
+					otherEditors.push(editor);
+				}
+			}
+
+			const results: IChatRequestVariableEntry[] = [];
+
+			// Handle images - resolve as image attachments
+			if (imageEditors.length > 0) {
+				const imageContexts = await Promise.all(imageEditors.map(async editor => {
+					if (editor.resource) {
+						return this.chatAttachmentResolveService.resolveImageEditorAttachContext(editor.resource);
+					}
+					return undefined;
+				}));
+				results.push(...coalesce(imageContexts));
+			}
+
+			// Handle other files normally
+			if (otherEditors.length > 0) {
+				const otherContexts = await Promise.all(otherEditors.map(editorInput => {
+					return this.chatAttachmentResolveService.resolveEditorAttachContext(editorInput);
+				}));
+				results.push(...coalesce(otherContexts));
+			}
+
+			return results;
 		}
 
 		const internal = e.dataTransfer?.getData(DataTransfers.INTERNAL_URI_LIST);

@@ -3,16 +3,64 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * ============================================================================
+ * chatAttachmentsContentPart.ts - 聊天附件内容部件
+ * ============================================================================
+ *
+ * 【文件用途】
+ * 本文件定义了聊天请求中附件的 UI 渲染组件。
+ * 当用户在聊天中附加文件、图片、代码片段等上下文时，
+ * 这个组件负责在聊天消息中显示这些附件。
+ *
+ * 【核心功能】
+ * 1. 渲染各种类型的附件（文件、图片、工具、终端命令等）
+ * 2. 支持"显示更多"功能（当附件过多时折叠显示）
+ * 3. 处理附件的省略/部分状态
+ * 4. 提供右键上下文菜单支持
+ *
+ * 【支持的附件类型】
+ * - 文件和目录
+ * - 图片
+ * - 工具和工具集
+ * - 终端命令
+ * - 粘贴内容
+ * - 笔记本单元格输出
+ * - SCM 历史项（版本控制）
+ * - 提示文件和提示文本
+ * - 元素变量（DOM 元素）
+ *
+ * 【学习要点】
+ * 1. 如何处理多种类型的附件渲染
+ * 2. 如何实现"显示更多"折叠功能
+ * 3. 如何使用 ResourceLabels 显示文件标签
+ */
+
+// ============================================================================
+// 导入依赖 - Import Dependencies
+// ============================================================================
+
+// dom: DOM 操作工具
 import * as dom from '../../../../../../base/browser/dom.js';
+// Emitter: 事件发射器
 import { Emitter } from '../../../../../../base/common/event.js';
+// Disposable: 资源释放基类
 import { Disposable, DisposableStore } from '../../../../../../base/common/lifecycle.js';
+// basename: 获取文件名
 import { basename } from '../../../../../../base/common/path.js';
+// URI: 统一资源标识符
 import { URI } from '../../../../../../base/common/uri.js';
+// Range: 文本范围
 import { Range } from '../../../../../../editor/common/core/range.js';
+// IInstantiationService: 实例化服务
 import { IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
+// ResourceLabels: 资源标签组件
 import { ResourceLabels } from '../../../../../browser/labels.js';
+// 各种变量条目类型和类型检查函数
 import { IChatRequestVariableEntry, isElementVariableEntry, isImageVariableEntry, isNotebookOutputVariableEntry, isPasteVariableEntry, isPromptFileVariableEntry, isPromptTextVariableEntry, isSCMHistoryItemChangeRangeVariableEntry, isSCMHistoryItemChangeVariableEntry, isSCMHistoryItemVariableEntry, isTerminalVariableEntry, isWorkspaceVariableEntry, OmittedState } from '../../../common/attachments/chatVariableEntries.js';
+// 聊天服务相关类型
 import { ChatResponseReferencePartStatusKind, IChatContentReference } from '../../../common/chatService/chatService.js';
+// 各种附件小部件
 import { DefaultChatAttachmentWidget, ElementChatAttachmentWidget, FileAttachmentWidget, ImageAttachmentWidget, NotebookCellOutputChatAttachmentWidget, PasteAttachmentWidget, PromptFileAttachmentWidget, PromptTextAttachmentWidget, SCMHistoryItemAttachmentWidget, SCMHistoryItemChangeAttachmentWidget, SCMHistoryItemChangeRangeAttachmentWidget, TerminalCommandAttachmentWidget, ToolSetOrToolItemAttachmentWidget } from '../../attachments/chatAttachmentWidgets.js';
 
 export interface IChatAttachmentsContentPartOptions {

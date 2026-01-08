@@ -3,6 +3,39 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * Chat Browser 模块 - 贡献点注册入口
+ *
+ * 这是 Chat 功能在 browser 层的主入口文件，负责：
+ *
+ * 1. 服务注册 (registerSingleton)
+ *    - IChatService → ChatService (核心聊天服务)
+ *    - IChatWidgetService → ChatWidgetService (Widget 管理)
+ *    - ILanguageModelsService → LanguageModelsService (语言模型服务)
+ *    - 等等...
+ *
+ * 2. Action 注册 (registerAction2)
+ *    - 聊天相关命令：新建聊天、发送、清空、复制等
+ *    - 代码块操作：复制代码、插入代码、应用更改等
+ *    - 快捷键绑定
+ *
+ * 3. 配置注册 (Configuration)
+ *    - chat.editor.fontSize, chat.editor.fontFamily 等设置项
+ *
+ * 4. 编辑器注册
+ *    - Chat Editor (在编辑器标签页中打开聊天)
+ *
+ * 5. Workbench 贡献点
+ *    - ChatContribution - 初始化工作
+ *    - ChatAccessibilityService - 无障碍支持
+ *
+ * 文件结构说明：
+ * - 大量的 import 语句导入各个子模块
+ * - registerSingleton() 注册依赖注入服务
+ * - registerAction2() 注册命令和菜单项
+ * - registerWorkbenchContribution2() 注册生命周期钩子
+ */
+
 import { timeout } from '../../../../base/common/async.js';
 import { Event } from '../../../../base/common/event.js';
 import { MarkdownString, isMarkdownString } from '../../../../base/common/htmlContent.js';
@@ -105,6 +138,7 @@ import { ChatEditor, IChatEditorOptions } from './widgetHosts/editor/chatEditor.
 import { ChatEditorInput, ChatEditorInputSerializer } from './widgetHosts/editor/chatEditorInput.js';
 import { ChatLayoutService } from './widget/chatLayoutService.js';
 import './chatManagement/chatManagement.contribution.js';
+import './customLlmProvider/customLlmProvider.contribution.js';
 import { agentSlashCommandToMarkdown, agentToMarkdown } from './widget/chatContentParts/chatMarkdownDecorationsRenderer.js';
 import { ChatOutputRendererService, IChatOutputRendererService } from './chatOutputItemRenderer.js';
 import { ChatCompatibilityNotifier, ChatExtensionPointHandler } from './chatParticipant.contribution.js';
@@ -180,6 +214,26 @@ configurationRegistry.registerConfiguration({
 			type: 'number',
 			description: nls.localize('interactiveSession.editor.lineHeight', "Controls the line height in pixels in chat codeblocks. Use 0 to compute the line height from the font size."),
 			default: 0
+		},
+		'chat.deepseek.apiKey': {
+			type: 'string',
+			description: nls.localize('chat.deepseek.apiKey', "DeepSeek API Key for custom LLM provider."),
+			default: ''
+		},
+		'chat.deepseek.baseUrl': {
+			type: 'string',
+			description: nls.localize('chat.deepseek.baseUrl', "DeepSeek API Base URL."),
+			default: 'https://api.deepseek.com'
+		},
+		'chat.anthropic.apiKey': {
+			type: 'string',
+			description: nls.localize('chat.anthropic.apiKey', "Anthropic Claude API Key for custom LLM provider."),
+			default: ''
+		},
+		'chat.anthropic.baseUrl': {
+			type: 'string',
+			description: nls.localize('chat.anthropic.baseUrl', "Anthropic Claude API Base URL."),
+			default: 'https://api.anthropic.com'
 		},
 		'chat.commandCenter.enabled': {
 			type: 'boolean',

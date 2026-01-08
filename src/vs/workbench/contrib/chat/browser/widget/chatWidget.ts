@@ -168,37 +168,80 @@ const supportsAllAttachments: Required<IChatAgentAttachmentCapabilities> = {
 	supportsTerminalAttachments: true,
 };
 
+/** AI 响应免责声明文本 */
 const DISCLAIMER = localize('chatDisclaimer', "AI responses may be inaccurate.");
 
+/**
+ * ChatWidget - 聊天界面主组件
+ *
+ * 这是 Chat 功能最核心的 UI 组件，负责：
+ * 1. 渲染整个聊天界面（消息列表 + 输入框）
+ * 2. 管理用户输入和发送消息
+ * 3. 显示 AI 响应（包括代码块、文件树等）
+ * 4. 处理用户交互（滚动、聚焦、复制等）
+ *
+ * 组件结构：
+ * ┌─────────────────────────────────────┐
+ * │  container (.interactive-session)   │
+ * │  ├─ welcomeMessageContainer         │ ← 欢迎页（会话为空时显示）
+ * │  ├─ listContainer (.interactive-list)│ ← 消息列表（虚拟滚动）
+ * │  │   └─ WorkbenchObjectTree         │   └─ 每条消息由 ChatListItemRenderer 渲染
+ * │  ├─ chatSuggestNextWidget           │ ← 下一步建议
+ * │  └─ inputContainer                  │ ← 输入区域
+ * │      └─ ChatInputPart               │   └─ 包含输入框、附件、发送按钮
+ * └─────────────────────────────────────┘
+ *
+ * 关键方法：
+ * - render(parent) - 渲染 Widget 到指定容器
+ * - acceptInput() - 发送用户输入
+ * - setViewModel() - 绑定会话数据
+ * - clear() - 清空会话
+ */
 export class ChatWidget extends Disposable implements IChatWidget {
 
+	/**
+	 * Widget 贡献点列表
+	 * 允许其他模块向 ChatWidget 添加扩展功能
+	 */
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	static readonly CONTRIBS: { new(...args: [IChatWidget, ...any]): IChatWidgetContrib }[] = [];
 
+	// ==================== 事件定义 ====================
+	// VS Code 使用 Emitter 模式实现事件，_register 确保对象销毁时自动清理
+
+	/** 当用户提交到某个 Agent 时触发 */
 	private readonly _onDidSubmitAgent = this._register(new Emitter<{ agent: IChatAgentData; slashCommand?: IChatAgentCommand }>());
 	readonly onDidSubmitAgent = this._onDidSubmitAgent.event;
 
+	/** 当当前 Agent 变更时触发 */
 	private _onDidChangeAgent = this._register(new Emitter<{ agent: IChatAgentData; slashCommand?: IChatAgentCommand }>());
 	readonly onDidChangeAgent = this._onDidChangeAgent.event;
 
+	/** 当 Widget 获得焦点时触发 */
 	private _onDidFocus = this._register(new Emitter<void>());
 	readonly onDidFocus = this._onDidFocus.event;
 
+	/** 当 ViewModel（会话数据）变更时触发 */
 	private _onDidChangeViewModel = this._register(new Emitter<IChatWidgetViewModelChangeEvent>());
 	readonly onDidChangeViewModel = this._onDidChangeViewModel.event;
 
+	/** 当消息列表滚动时触发 */
 	private _onDidScroll = this._register(new Emitter<void>());
 	readonly onDidScroll = this._onDidScroll.event;
 
+	/** 当用户发送消息时触发 */
 	private _onDidAcceptInput = this._register(new Emitter<void>());
 	readonly onDidAcceptInput = this._onDidAcceptInput.event;
 
+	/** 当 Widget 隐藏时触发 */
 	private _onDidHide = this._register(new Emitter<void>());
 	readonly onDidHide = this._onDidHide.event;
 
+	/** 当 Widget 显示时触发 */
 	private _onDidShow = this._register(new Emitter<void>());
 	readonly onDidShow = this._onDidShow.event;
 
+	/** 当解析后的输入变更时触发（输入框内容变化） */
 	private _onDidChangeParsedInput = this._register(new Emitter<void>());
 	readonly onDidChangeParsedInput = this._onDidChangeParsedInput.event;
 
@@ -214,16 +257,28 @@ export class ChatWidget extends Disposable implements IChatWidget {
 	private _onDidChangeEmptyState = this._register(new Emitter<void>());
 	readonly onDidChangeEmptyState = this._onDidChangeEmptyState.event;
 
+	/** 已注册的贡献点列表 */
 	contribs: ReadonlyArray<IChatWidgetContrib> = [];
 
+	// ==================== DOM 元素 ====================
+
+	/** 消息列表容器 (.interactive-list) */
 	private listContainer!: HTMLElement;
+	/** 主容器 (.interactive-session) */
 	private container!: HTMLElement;
 
+	/** 获取主 DOM 节点 */
 	get domNode() { return this.container; }
 
+	// ==================== 核心组件 ====================
+
+	/** 消息列表树（使用虚拟滚动优化性能） */
 	private tree!: WorkbenchObjectTree<ChatTreeItem, FuzzyScore>;
+	/** 消息项渲染器 */
 	private renderer!: ChatListItemRenderer;
+	/** 代码块模型集合（管理 AI 响应中的代码块） */
 	private readonly _codeBlockModelCollection: CodeBlockModelCollection;
+	/** 最后一个消息项 */
 	private lastItem: ChatTreeItem | undefined;
 
 	private readonly visibilityTimeoutDisposable: MutableDisposable<IDisposable> = this._register(new MutableDisposable());
@@ -715,6 +770,10 @@ export class ChatWidget extends Disposable implements IChatWidget {
 			for (const part of input.parts) {
 				if (part instanceof ChatRequestToolPart || part instanceof ChatRequestToolSetPart || part instanceof ChatRequestDynamicVariablePart) {
 					const entry = part.toVariableEntry();
+					// Skip file/directory entries - they are shown inline as @filename only
+					if (entry.kind === 'file' || entry.kind === 'directory') {
+						continue;
+					}
 					newPromptAttachments.set(entry.id, entry);
 					oldPromptAttachments.delete(entry.id);
 				}

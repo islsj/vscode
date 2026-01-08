@@ -148,7 +148,8 @@ export function generateAutoApproveActions(commandLine: string, subCommands: str
 					type: 'newRule',
 					rule: subCommandsToSuggest.map(key => ({
 						key,
-						value: true
+						value: true,
+						scope: 'workspace' as const
 					}))
 				} satisfies TerminalNewAutoApproveButtonData
 			});
@@ -171,7 +172,8 @@ export function generateAutoApproveActions(commandLine: string, subCommands: str
 						value: {
 							approve: true,
 							matchCommandLine: true
-						}
+						},
+						scope: 'workspace' as const
 					}
 				} satisfies TerminalNewAutoApproveButtonData
 			});

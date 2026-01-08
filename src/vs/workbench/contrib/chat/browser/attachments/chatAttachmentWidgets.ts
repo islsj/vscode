@@ -383,7 +383,7 @@ export class ImageAttachmentWidget extends AbstractChatAttachmentWidget {
 		@IInstantiationService instantiationService: IInstantiationService,
 		@ILabelService private readonly labelService: ILabelService,
 	) {
-		super(attachment, options, container, contextResourceLabels, currentLanguageModel, commandService, openerService);
+		super(attachment, { ...options, supportsDeletion: false }, container, contextResourceLabels, currentLanguageModel, commandService, openerService);
 
 		let ariaLabel: string;
 		if (attachment.omittedState === OmittedState.Full) {
@@ -395,7 +395,14 @@ export class ImageAttachmentWidget extends AbstractChatAttachmentWidget {
 		}
 
 		const ref = attachment.references?.[0]?.reference;
-		resource = ref && URI.isUri(ref) ? ref : undefined;
+		// Get resource from references, or from value if it's a URI (for file-kind image attachments)
+		if (!resource) {
+			resource = ref && URI.isUri(ref) ? ref : undefined;
+		}
+		if (!resource && URI.isUri(attachment.value)) {
+			resource = attachment.value;
+		}
+
 		const clickHandler = async () => {
 			if (resource) {
 				await this.openResource(resource, { editorOptions: { preserveFocus: true } }, false, undefined);
@@ -405,7 +412,10 @@ export class ImageAttachmentWidget extends AbstractChatAttachmentWidget {
 		const currentLanguageModelName = this.currentLanguageModel ? this.languageModelsService.lookupLanguageModel(this.currentLanguageModel.identifier)?.name ?? this.currentLanguageModel.identifier : 'Current model';
 
 		const fullName = resource ? this.labelService.getUriLabel(resource) : (attachment.fullName || attachment.name);
-		this._register(createImageElements(resource, attachment.name, fullName, this.element, attachment.value as Uint8Array, this.hoverService, ariaLabel, currentLanguageModelName, clickHandler, this.currentLanguageModel, attachment.omittedState));
+		const onDelete = options.supportsDeletion ? () => this.fireDelete() : undefined;
+		// Pass buffer if it's Uint8Array, otherwise pass undefined and let createImageElements use the resource
+		const buffer = attachment.value instanceof Uint8Array ? attachment.value : undefined;
+		this._register(createImageElements(resource, attachment.name, fullName, this.element, buffer as Uint8Array, this.hoverService, ariaLabel, currentLanguageModelName, clickHandler, this.currentLanguageModel, attachment.omittedState, onDelete));
 
 		if (resource) {
 			this.addResourceOpenHandlers(resource, undefined);
@@ -413,6 +423,11 @@ export class ImageAttachmentWidget extends AbstractChatAttachmentWidget {
 				this._register(hookUpResourceAttachmentDragAndContextMenu(accessor, this.element, resource));
 			});
 		}
+	}
+
+	private fireDelete(): void {
+		this.onDidDelete;
+		(this as any)._onDidDelete.fire(new MouseEvent('click'));
 	}
 }
 
@@ -423,7 +438,8 @@ function createImageElements(resource: URI | undefined, name: string, fullName: 
 	currentLanguageModelName: string | undefined,
 	clickHandler: () => void,
 	currentLanguageModel?: ILanguageModelChatMetadataAndIdentifier,
-	omittedState?: OmittedState): IDisposable {
+	omittedState?: OmittedState,
+	onDelete?: () => void): IDisposable {
 
 	const disposable = new DisposableStore();
 	if (omittedState === OmittedState.Partial) {
@@ -431,69 +447,118 @@ function createImageElements(resource: URI | undefined, name: string, fullName: 
 	}
 
 	element.ariaLabel = ariaLabel;
-	element.style.position = 'relative';
+	element.classList.add('chat-image-attachment');
 
-	if (resource) {
-		element.style.cursor = 'pointer';
-		disposable.add(dom.addDisposableListener(element, 'click', clickHandler));
-	}
 	const supportsVision = modelSupportsVision(currentLanguageModel);
-	const pillIcon = dom.$('div.chat-attached-context-pill', {}, dom.$(supportsVision ? 'span.codicon.codicon-file-media' : 'span.codicon.codicon-warning'));
-	const textLabel = dom.$('span.chat-attached-context-custom-text', {}, name);
-	element.appendChild(pillIcon);
-	element.appendChild(textLabel);
-
-	const hoverElement = dom.$('div.chat-attached-context-hover');
-	hoverElement.setAttribute('aria-label', ariaLabel);
 
 	if ((!supportsVision && currentLanguageModel) || omittedState === OmittedState.Full) {
+		// Show warning icon when model doesn't support images
 		element.classList.add('warning');
+		const pillIcon = dom.$('div.chat-attached-context-pill', {}, dom.$('span.codicon.codicon-warning'));
+		const textLabel = dom.$('span.chat-attached-context-custom-text', {}, name);
+		element.appendChild(pillIcon);
+		element.appendChild(textLabel);
+
+		const hoverElement = dom.$('div.chat-attached-context-hover');
+		hoverElement.setAttribute('aria-label', ariaLabel);
 		hoverElement.textContent = localize('chat.imageAttachmentHover', "{0} does not support images.", currentLanguageModelName ?? 'This model');
 		disposable.add(hoverService.setupDelayedHover(element, {
 			content: hoverElement,
 			style: HoverStyle.Pointer,
 		}));
 	} else {
-		disposable.add(hoverService.setupDelayedHover(element, {
-			content: hoverElement,
-			style: HoverStyle.Pointer,
+		// Show 30x30 thumbnail image with delete button in top-right corner
+		let url: string;
+		let needsRevoke = false;
+
+		// Check if buffer is valid Uint8Array, otherwise use resource URI directly
+		if (buffer instanceof Uint8Array && buffer.length > 0) {
+			const blob = new Blob([buffer], { type: 'image/png' });
+			url = URL.createObjectURL(blob);
+			needsRevoke = true;
+		} else if (resource) {
+			// Convert file URI to a format that can be loaded by img tag
+			// For file:// URIs, use the fsPath for local files
+			if (resource.scheme === 'file') {
+				url = resource.fsPath;
+			} else {
+				url = resource.toString(true);
+			}
+		} else {
+			// No valid source, show fallback
+			const pillIcon = dom.$('div.chat-attached-context-pill', {}, dom.$('span.codicon.codicon-file-media'));
+			element.appendChild(pillIcon);
+			return disposable;
+		}
+
+		const thumbnailContainer = dom.$('div.chat-image-thumbnail-container');
+		const thumbnailImg = dom.$('img.chat-image-thumbnail') as HTMLImageElement;
+		thumbnailImg.src = url;
+		thumbnailImg.alt = name;
+		thumbnailContainer.appendChild(thumbnailImg);
+
+		// Add delete button in top-right corner
+		if (onDelete) {
+			const deleteBtn = dom.$('div.chat-image-delete-btn', {}, dom.$('span.codicon.codicon-close'));
+			thumbnailContainer.appendChild(deleteBtn);
+			disposable.add(dom.addDisposableListener(deleteBtn, 'click', (e) => {
+				e.stopPropagation();
+				onDelete();
+			}));
+		}
+
+		element.appendChild(thumbnailContainer);
+
+		// Click thumbnail to show large image popup
+		thumbnailImg.style.cursor = 'pointer';
+		disposable.add(dom.addDisposableListener(thumbnailImg, 'click', (e) => {
+			e.stopPropagation();
+			showImagePopup(url, name, fullName, disposable);
 		}));
 
-		const blob = new Blob([buffer as Uint8Array<ArrayBuffer>], { type: 'image/png' });
-		const url = URL.createObjectURL(blob);
-		const pillImg = dom.$('img.chat-attached-context-pill-image', { src: url, alt: '' });
-		const pill = dom.$('div.chat-attached-context-pill', {}, pillImg);
-
-		// eslint-disable-next-line no-restricted-syntax
-		const existingPill = element.querySelector('.chat-attached-context-pill');
-		if (existingPill) {
-			existingPill.replaceWith(pill);
-		}
-
-		const hoverImage = dom.$('img.chat-attached-context-image', { src: url, alt: '' });
-		const imageContainer = dom.$('div.chat-attached-context-image-container', {}, hoverImage);
-		hoverElement.appendChild(imageContainer);
-
-		if (resource) {
-			const urlContainer = dom.$('a.chat-attached-context-url', {}, omittedState === OmittedState.Partial ? localize('chat.imageAttachmentWarning', "This GIF was partially omitted - current frame will be sent.") : fullName);
-			const separator = dom.$('div.chat-attached-context-url-separator');
-			disposable.add(dom.addDisposableListener(urlContainer, 'click', () => clickHandler()));
-			hoverElement.append(separator, urlContainer);
-		}
-
-		hoverImage.onload = () => { URL.revokeObjectURL(url); };
-		hoverImage.onerror = () => {
-			// reset to original icon on error or invalid image
+		thumbnailImg.onerror = () => {
+			// Reset to icon on error
+			thumbnailContainer.remove();
 			const pillIcon = dom.$('div.chat-attached-context-pill', {}, dom.$('span.codicon.codicon-file-media'));
-			const pill = dom.$('div.chat-attached-context-pill', {}, pillIcon);
-			// eslint-disable-next-line no-restricted-syntax
-			const existingPill = element.querySelector('.chat-attached-context-pill');
-			if (existingPill) {
-				existingPill.replaceWith(pill);
-			}
+			element.appendChild(pillIcon);
 		};
+
+		if (needsRevoke) {
+			disposable.add({ dispose: () => URL.revokeObjectURL(url) });
+		}
 	}
 	return disposable;
+}
+
+function showImagePopup(imageUrl: string, name: string, fullName: string, store: DisposableStore): void {
+	const overlay = dom.$('div.chat-image-popup-overlay');
+	const popup = dom.$('div.chat-image-popup');
+	const img = dom.$('img.chat-image-popup-img') as HTMLImageElement;
+	img.src = imageUrl;
+	img.alt = name;
+
+	const closeBtn = dom.$('div.chat-image-popup-close', {}, dom.$('span.codicon.codicon-close'));
+
+	popup.appendChild(img);
+	popup.appendChild(closeBtn);
+	overlay.appendChild(popup);
+	document.body.appendChild(overlay);
+
+	const close = () => {
+		overlay.remove();
+	};
+
+	store.add(dom.addDisposableListener(overlay, 'click', (e) => {
+		if (e.target === overlay) {
+			close();
+		}
+	}));
+	store.add(dom.addDisposableListener(closeBtn, 'click', close));
+	store.add(dom.addDisposableListener(document, 'keydown', (e: KeyboardEvent) => {
+		if (e.key === 'Escape') {
+			close();
+		}
+	}));
 }
 
 export class PasteAttachmentWidget extends AbstractChatAttachmentWidget {

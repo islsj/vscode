@@ -53,6 +53,12 @@ export class TerminalChatService extends Disposable implements ITerminalChatServ
 	 */
 	private readonly _sessionAutoApprovalEnabled = new Set<string>();
 
+	/**
+	 * Tracks session-scoped auto approve rules. These are temporary rules that last only for the
+	 * duration of the session. Map structure: chatSessionId -> Map<key, value>
+	 */
+	private readonly _sessionAutoApproveRules = new Map<string, Map<string, boolean | { approve: boolean; matchCommandLine?: boolean }>>();
+
 	constructor(
 		@ILogService private readonly _logService: ILogService,
 		@ITerminalService private readonly _terminalService: ITerminalService,
@@ -312,5 +318,14 @@ export class TerminalChatService extends Disposable implements ITerminalChatServ
 
 	hasChatSessionAutoApproval(chatSessionId: string): boolean {
 		return this._sessionAutoApprovalEnabled.has(chatSessionId);
+	}
+
+	addSessionAutoApproveRule(chatSessionId: string, key: string, value: boolean | { approve: boolean; matchCommandLine?: boolean }): void {
+		let sessionRules = this._sessionAutoApproveRules.get(chatSessionId);
+		if (!sessionRules) {
+			sessionRules = new Map();
+			this._sessionAutoApproveRules.set(chatSessionId, sessionRules);
+		}
+		sessionRules.set(key, value);
 	}
 }

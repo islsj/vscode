@@ -3,42 +3,114 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+/**
+ * ============================================================================
+ * chatContinueInAction.ts - 继续聊天操作模块
+ * ============================================================================
+ *
+ * 【文件用途】
+ * 本文件实现了"继续在..."功能，允许用户将聊天会话委托给远程代理。
+ * 用户可以将本地聊天会话发送到后台代理或云端代理继续执行。
+ *
+ * 【核心功能】
+ * 1. ContinueChatInSessionAction - 继续聊天的主操作
+ * 2. ChatContinueInSessionActionItem - 下拉菜单视图项
+ * 3. CreateRemoteAgentJobAction - 创建远程代理任务
+ * 4. CreateRemoteAgentJobFromEditorAction - 从编辑器创建远程代理任务
+ * 5. ContinueChatInSessionActionRendering - 渲染贡献
+ *
+ * 【代理会话提供者类型】
+ * - AgentSessionProviders.Background - 后台代理（本地后台运行）
+ * - AgentSessionProviders.Cloud - 云端代理（远程服务器运行）
+ *
+ * 【使用场景】
+ * - 长时间运行的任务，不想阻塞本地 VS Code
+ * - 需要更强计算能力的任务
+ * - 需要持续运行的代理任务
+ *
+ * 【学习要点】
+ * 1. 如何创建下拉菜单操作
+ * 2. 如何委托聊天会话给远程代理
+ * 3. 如何使用 ActionWidgetDropdownActionViewItem
+ */
+
+// ============================================================================
+// 导入依赖 - Import Dependencies
+// ============================================================================
+
+// Codicon: VS Code 图标库
 import { Codicon } from '../../../../../base/common/codicons.js';
+// h: DOM 创建辅助函数
 import { h } from '../../../../../base/browser/dom.js';
+// Disposable: 资源释放基类；IDisposable: 可释放接口
 import { Disposable, IDisposable, markAsSingleton } from '../../../../../base/common/lifecycle.js';
+// Schemas: URI scheme 常量
 import { Schemas } from '../../../../../base/common/network.js';
+// basename: 获取文件名
 import { basename } from '../../../../../base/common/resources.js';
+// ThemeIcon: 主题图标
 import { ThemeIcon } from '../../../../../base/common/themables.js';
+// URI: 统一资源标识符
 import { URI } from '../../../../../base/common/uri.js';
+// ServicesAccessor: 服务访问器
 import { ServicesAccessor } from '../../../../../editor/browser/editorExtensions.js';
+// isITextModel: 检查是否是文本模型
 import { isITextModel } from '../../../../../editor/common/model.js';
+// localize/localize2: 国际化函数
 import { localize, localize2 } from '../../../../../nls.js';
+// ActionWidgetDropdownActionViewItem: 下拉操作视图项
 import { ActionWidgetDropdownActionViewItem } from '../../../../../platform/actions/browser/actionWidgetDropdownActionViewItem.js';
+// IActionViewItemService: 操作视图项服务
 import { IActionViewItemService } from '../../../../../platform/actions/browser/actionViewItemService.js';
+// Action2/MenuId/MenuItemAction: 操作系统组件
 import { Action2, MenuId, MenuItemAction } from '../../../../../platform/actions/common/actions.js';
+// IActionWidgetService: 操作小部件服务
 import { IActionWidgetService } from '../../../../../platform/actionWidget/browser/actionWidget.js';
+// 下拉操作相关接口
 import { IActionWidgetDropdownAction, IActionWidgetDropdownActionProvider } from '../../../../../platform/actionWidget/browser/actionWidgetDropdown.js';
+// ICommandService: 命令服务
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+// ContextKeyExpr: 上下文键表达式
 import { ContextKeyExpr, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
+// IInstantiationService: 实例化服务
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+// IKeybindingService: 快捷键服务
 import { IKeybindingService } from '../../../../../platform/keybinding/common/keybinding.js';
+// IOpenerService: URL 打开服务
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
+// IWorkbenchContribution: 工作台贡献点接口
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
+// ResourceContextKey: 资源上下文键
 import { ResourceContextKey } from '../../../../common/contextkeys.js';
+// IEditorService: 编辑器服务
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
+// IChatAgentService: 聊天代理服务
 import { IChatAgentService } from '../../common/participants/chatAgents.js';
+// ChatContextKeys: 聊天上下文键
 import { ChatContextKeys } from '../../common/actions/chatContextKeys.js';
+// 聊天编辑相关
 import { chatEditingWidgetFileStateContextKey, ModifiedFileEntryState } from '../../common/editing/chatEditingService.js';
+// ChatModel: 聊天模型
 import { ChatModel } from '../../common/model/chatModel.js';
+// ChatRequestParser: 聊天请求解析器
 import { ChatRequestParser } from '../../common/requestParser/chatRequestParser.js';
+// IChatService: 聊天服务
 import { IChatService } from '../../common/chatService/chatService.js';
+// 聊天会话服务
 import { IChatSessionsExtensionPoint, IChatSessionsService } from '../../common/chatSessionsService.js';
+// ChatAgentLocation: 聊天代理位置
 import { ChatAgentLocation } from '../../common/constants.js';
+// PROMPT_LANGUAGE_ID: 提示语言 ID
 import { PROMPT_LANGUAGE_ID } from '../../common/promptSyntax/promptTypes.js';
+// 代理会话提供者相关
 import { AgentSessionProviders, getAgentSessionProviderIcon, getAgentSessionProviderName } from '../agentSessions/agentSessions.js';
+// IChatWidgetService: 聊天小部件服务
 import { IChatWidgetService } from '../chat.js';
+// 编辑器修改上下文键
 import { ctxHasEditorModification } from '../chatEditing/chatEditingEditorContextKeys.js';
+// 聊天设置操作 ID
 import { CHAT_SETUP_ACTION_ID } from './chatActions.js';
+// 提示文件变量条目
 import { PromptFileVariableKind, toPromptFileVariableEntry } from '../../common/attachments/chatVariableEntries.js';
 
 export const enum ActionLocation {

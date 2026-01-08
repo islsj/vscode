@@ -375,9 +375,18 @@ export class LanguageModelsService implements ILanguageModelsService {
 			this._hasUserSelectableModels.set(this._modelCache.size > 0 && Array.from(this._modelCache.values()).some(model => model.isUserSelectable));
 		}));
 
+		// Register built-in vendors immediately in constructor
+		this._registerBuiltInVendors();
+
 		this._store.add(languageModelChatProviderExtensionPoint.setHandler((extensions) => {
 
-			this._vendors.clear();
+			// Don't clear built-in vendors
+			const builtInVendors = ['deepseek', 'anthropic'];
+			for (const [vendor] of this._vendors) {
+				if (!builtInVendors.includes(vendor)) {
+					this._vendors.delete(vendor);
+				}
+			}
 
 			for (const extension of extensions) {
 				for (const item of Iterable.wrap(extension.value)) {
@@ -400,12 +409,37 @@ export class LanguageModelsService implements ILanguageModelsService {
 					}
 				}
 			}
+
 			for (const [vendor, _] of this._providers) {
 				if (!this._vendors.has(vendor)) {
 					this._providers.delete(vendor);
 				}
 			}
 		}));
+	}
+
+	private _registerBuiltInVendors(): void {
+		// DeepSeek vendor - always register
+		if (!this._vendors.has('deepseek')) {
+			this._vendors.set('deepseek', {
+				vendor: 'deepseek',
+				displayName: 'DeepSeek',
+				managementCommand: undefined,
+				when: undefined
+			});
+			this._logService.info('[LM] Registered built-in vendor: deepseek');
+		}
+
+		// Anthropic (Claude) vendor - always register
+		if (!this._vendors.has('anthropic')) {
+			this._vendors.set('anthropic', {
+				vendor: 'anthropic',
+				displayName: 'Anthropic Claude',
+				managementCommand: undefined,
+				when: undefined
+			});
+			this._logService.info('[LM] Registered built-in vendor: anthropic');
+		}
 	}
 
 	private _hasStoredModelForVendor(vendor: string): boolean {
@@ -538,9 +572,8 @@ export class LanguageModelsService implements ILanguageModelsService {
 
 		this._providers.set(vendor, provider);
 
-		if (this._hasStoredModelForVendor(vendor)) {
-			this._resolveLanguageModels(vendor, true);
-		}
+		// Always resolve models immediately for new providers
+		this._resolveLanguageModels(vendor, true);
 
 		const modelChangeListener = provider.onDidChange(async () => {
 			await this._resolveLanguageModels(vendor, true);
