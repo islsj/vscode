@@ -84,7 +84,7 @@ export class ChatThinkingContentPart extends ChatCollapsibleContentPart implemen
 	private content: IChatThinkingPart;
 	private currentThinkingValue: string;
 	private currentTitle: string;
-	private defaultTitle = localize('chat.thinking.header', 'Thinking...');
+	private defaultTitle = localize('chat.thinking.header', 'Thinking');
 	private textContainer!: HTMLElement;
 	private markdownResult: IRenderedMarkdown | undefined;
 	private wrapper!: HTMLElement;
@@ -108,7 +108,7 @@ export class ChatThinkingContentPart extends ChatCollapsibleContentPart implemen
 	) {
 		const initialText = extractTextFromPart(content);
 		const extractedTitle = extractTitleFromThinkingContent(initialText)
-			?? 'Thinking...';
+			?? 'Thinking';
 
 		super(extractedTitle, context);
 
@@ -473,7 +473,7 @@ export class ChatThinkingContentPart extends ChatCollapsibleContentPart implemen
 	private setFallbackTitle(): void {
 		const finalLabel = this.toolInvocationCount > 0
 			? localize('chat.thinking.finished.withTools', 'Finished thinking and invoked {0} tool{1}', this.toolInvocationCount, this.toolInvocationCount === 1 ? '' : 's')
-			: localize('chat.thinking.finished', 'Finished Thinking');
+			: localize('chat.thinking.finished', 'Thought');
 
 		this.currentTitle = finalLabel;
 		this.wrapper.classList.remove('chat-thinking-streaming');

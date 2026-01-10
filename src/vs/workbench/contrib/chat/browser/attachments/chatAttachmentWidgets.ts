@@ -473,7 +473,7 @@ function createImageElements(resource: URI | undefined, name: string, fullName: 
 
 		// Check if buffer is valid Uint8Array, otherwise use resource URI directly
 		if (buffer instanceof Uint8Array && buffer.length > 0) {
-			const blob = new Blob([buffer], { type: 'image/png' });
+			const blob = new Blob([buffer.buffer as ArrayBuffer], { type: 'image/png' });
 			url = URL.createObjectURL(blob);
 			needsRevoke = true;
 		} else if (resource) {

@@ -325,6 +325,7 @@
 .interactive-list {
 	overflow: hidden;
 	position: relative;
+	flex-grow: 1;
 	/* For the scroll down button */
 }
 
@@ -751,7 +752,7 @@ have to be updated for changes to the rules above, or to support more deeply nes
 .interactive-session .chat-input-container {
 	box-sizing: border-box;
 	cursor: text;
-	background-color: var(--vscode-input-background);
+	background-color: var(--vscode-editor-background);
 	border: 1px solid var(--vscode-input-border, transparent);
 	border-radius: 4px;
 	padding: 0 6px 6px 6px;
@@ -1299,7 +1300,7 @@ have to be updated for changes to the rules above, or to support more deeply nes
 
 .interactive-session .interactive-input-part .chat-editor-container .interactive-input-editor .monaco-editor,
 .interactive-session .interactive-input-part .chat-editor-container .interactive-input-editor .monaco-editor .monaco-editor-background {
-	background-color: var(--vscode-input-background);
+	background-color: var(--vscode-editor-background);
 }
 
 .interactive-session .interactive-input-part.editing .chat-input-container .chat-editor-container .monaco-editor,
@@ -1344,14 +1345,15 @@ have to be updated for changes to the rules above, or to support more deeply nes
 	min-width: 0px;
 
 	.chat-modelPicker-item {
-		min-width: 0px;
+		min-width: 120px;
 
 		.action-label {
-			min-width: 0px;
+			min-width: 100px;
 
 			.chat-model-label {
-				overflow: hidden;
-				text-overflow: ellipsis;
+				overflow: visible;
+				text-overflow: clip;
+				white-space: nowrap;
 			}
 
 			.codicon-warning {
@@ -1718,8 +1720,9 @@ have to be updated for changes to the rules above, or to support more deeply nes
 	padding-top: 2px;
 }
 
+/* 隐藏输入框上方的文件附件预览区域 */
 .interactive-session .chat-input-container .chat-attached-context {
-	display: contents;
+	display: none !important;
 }
 
 .interactive-session .chat-attached-context {

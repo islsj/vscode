@@ -381,7 +381,7 @@ export class LanguageModelsService implements ILanguageModelsService {
 		this._store.add(languageModelChatProviderExtensionPoint.setHandler((extensions) => {
 
 			// Don't clear built-in vendors
-			const builtInVendors = ['deepseek', 'anthropic'];
+			const builtInVendors = ['siliconflow'];
 			for (const [vendor] of this._vendors) {
 				if (!builtInVendors.includes(vendor)) {
 					this._vendors.delete(vendor);
@@ -419,26 +419,15 @@ export class LanguageModelsService implements ILanguageModelsService {
 	}
 
 	private _registerBuiltInVendors(): void {
-		// DeepSeek vendor - always register
-		if (!this._vendors.has('deepseek')) {
-			this._vendors.set('deepseek', {
-				vendor: 'deepseek',
-				displayName: 'DeepSeek',
+		// SiliconFlow vendor - always register
+		if (!this._vendors.has('siliconflow')) {
+			this._vendors.set('siliconflow', {
+				vendor: 'siliconflow',
+				displayName: 'SiliconFlow',
 				managementCommand: undefined,
 				when: undefined
 			});
-			this._logService.info('[LM] Registered built-in vendor: deepseek');
-		}
-
-		// Anthropic (Claude) vendor - always register
-		if (!this._vendors.has('anthropic')) {
-			this._vendors.set('anthropic', {
-				vendor: 'anthropic',
-				displayName: 'Anthropic Claude',
-				managementCommand: undefined,
-				when: undefined
-			});
-			this._logService.info('[LM] Registered built-in vendor: anthropic');
+			this._logService.info('[LM] Registered built-in vendor: siliconflow');
 		}
 	}
 

@@ -117,16 +117,14 @@ import { ITelemetryService } from '../../../../../platform/telemetry/common/tele
 // ---------- 工作台服务 ----------
 // ToggleTitleBarConfigAction: 切换标题栏配置的操作
 import { ToggleTitleBarConfigAction } from '../../../../browser/parts/titlebar/titlebarActions.js';
-// ActiveEditorContext: 活动编辑器上下文；IsCompactTitleBarContext: 紧凑标题栏上下文
-import { ActiveEditorContext, IsCompactTitleBarContext } from '../../../../common/contextkeys.js';
+// IsCompactTitleBarContext: 紧凑标题栏上下文
+import { IsCompactTitleBarContext } from '../../../../common/contextkeys.js';
 // IWorkbenchContribution: 工作台贡献点接口
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
 // IViewDescriptorService: 视图描述符服务；ViewContainerLocation: 视图容器位置
 import { IViewDescriptorService, ViewContainerLocation } from '../../../../common/views.js';
 // ChatEntitlement: 聊天权限；IChatEntitlementService: 聊天权限服务
 import { ChatEntitlement, IChatEntitlementService } from '../../../../services/chat/common/chatEntitlementService.js';
-// AUX_WINDOW_GROUP: 辅助窗口组
-import { AUX_WINDOW_GROUP } from '../../../../services/editor/common/editorService.js';
 // IHostService: 主机服务（截图等）
 import { IHostService } from '../../../../services/host/browser/host.js';
 // IWorkbenchLayoutService: 布局服务；Parts: 工作台各部分
@@ -177,10 +175,8 @@ import { ILanguageModelToolsConfirmationService } from '../../common/tools/langu
 import { ILanguageModelToolsService } from '../../common/tools/languageModelToolsService.js';
 // 聊天视图 ID 和小部件服务
 import { ChatViewId, IChatWidget, IChatWidgetService } from '../chat.js';
-// 聊天编辑器选项
-import { IChatEditorOptions } from '../widgetHosts/editor/chatEditor.js';
 // 聊天编辑器输入
-import { ChatEditorInput, showClearEditingSessionConfirmation } from '../widgetHosts/editor/chatEditorInput.js';
+import { showClearEditingSessionConfirmation } from '../widgetHosts/editor/chatEditorInput.js';
 // 截图转换工具
 import { convertBufferToScreenshotVariable } from '../attachments/chatScreenshotContext.js';
 

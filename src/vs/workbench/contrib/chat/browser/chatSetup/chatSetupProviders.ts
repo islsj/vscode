@@ -3,12 +3,10 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { WorkbenchActionExecutedClassification, WorkbenchActionExecutedEvent } from '../../../../../base/common/actions.js';
-import { timeout } from '../../../../../base/common/async.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
+import { IFileService } from '../../../../../platform/files/common/files.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
-import { toErrorMessage } from '../../../../../base/common/errorMessage.js';
-import { Emitter, Event } from '../../../../../base/common/event.js';
+import { Emitter } from '../../../../../base/common/event.js';
 import { MarkdownString } from '../../../../../base/common/htmlContent.js';
 import { Lazy } from '../../../../../base/common/lazy.js';
 import { Disposable, DisposableStore, IDisposable } from '../../../../../base/common/lifecycle.js';
@@ -23,31 +21,38 @@ import { ITelemetryService } from '../../../../../platform/telemetry/common/tele
 import { IWorkspaceTrustManagementService } from '../../../../../platform/workspace/common/workspaceTrust.js';
 import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
 import { nullExtensionDescription } from '../../../../services/extensions/common/extensions.js';
+import { ExtensionIdentifier } from '../../../../../platform/extensions/common/extensions.js';
 import { CountTokensCallback, ILanguageModelToolsService, IPreparedToolInvocation, IToolData, IToolImpl, IToolInvocation, IToolResult, ToolDataSource, ToolProgress } from '../../common/tools/languageModelToolsService.js';
 import { IChatAgentImplementation, IChatAgentRequest, IChatAgentResult, IChatAgentService } from '../../common/participants/chatAgents.js';
-import { ChatEntitlement, ChatEntitlementContext, ChatEntitlementRequests, IChatEntitlementService } from '../../../../services/chat/common/chatEntitlementService.js';
-import { ChatModel, ChatRequestModel, IChatRequestModel, IChatRequestVariableData } from '../../common/model/chatModel.js';
+import { ChatEntitlementContext, IChatEntitlementService } from '../../../../services/chat/common/chatEntitlementService.js';
 import { ChatMode } from '../../common/chatModes.js';
-import { ChatRequestAgentPart, ChatRequestToolPart } from '../../common/requestParser/chatParserTypes.js';
 import { IChatProgress, IChatService } from '../../common/chatService/chatService.js';
-import { IChatRequestToolEntry } from '../../common/attachments/chatVariableEntries.js';
+import { IChatRequestVariableEntry, isChatRequestFileEntry } from '../../common/attachments/chatVariableEntries.js';
+import { IChatVariablesService } from '../../common/attachments/chatVariables.js';
+import { isLocation } from '../../../../../editor/common/languages.js';
 import { ChatAgentLocation, ChatConfiguration, ChatModeKind } from '../../common/constants.js';
-import { ILanguageModelsService } from '../../common/languageModels.js';
-import { CHAT_OPEN_ACTION_ID, CHAT_SETUP_ACTION_ID } from '../actions/chatActions.js';
+import { ChatMessageRole, IChatMessage, IChatMessagePart, IChatResponseTextPart, ILanguageModelsService } from '../../common/languageModels.js';
+import { CHAT_OPEN_ACTION_ID } from '../actions/chatActions.js';
 import { IChatWidgetService } from '../chat.js';
 import { ILanguageFeaturesService } from '../../../../../editor/common/services/languageFeatures.js';
 import { CodeAction, CodeActionList, Command, NewSymbolName, NewSymbolNameTriggerKind } from '../../../../../editor/common/languages.js';
 import { ITextModel } from '../../../../../editor/common/model.js';
 import { IRange, Range } from '../../../../../editor/common/core/range.js';
 import { ISelection, Selection } from '../../../../../editor/common/core/selection.js';
-import { ResourceMap } from '../../../../../base/common/map.js';
 import { CodeActionKind } from '../../../../../editor/contrib/codeAction/common/types.js';
 import { ACTION_START as INLINE_CHAT_START } from '../../../inlineChat/common/inlineChat.js';
 import { IPosition } from '../../../../../editor/common/core/position.js';
 import { IMarker, IMarkerService, MarkerSeverity } from '../../../../../platform/markers/common/markers.js';
 import { ChatSetupController } from './chatSetupController.js';
-import { ChatSetupAnonymous, ChatSetupStep, IChatSetupResult } from './chatSetup.js';
+import { ChatSetupAnonymous } from './chatSetup.js';
 import { ChatSetup } from './chatSetupRunner.js';
+import { IChatTodoListService } from '../../common/tools/chatTodoListService.js';
+import { buildSystemMessage } from '../../common/prompts/systemPrompts.js';
+import { StreamingCodeParser, IFileReceiveEvent } from '../chatEditing/streamingCodeParser.js';
+import { ChatModel, ChatRequestModel } from '../../common/model/chatModel.js';
+import { ParallelEditService } from '../chatEditing/parallelEditService.js';
+import { ISemanticIndexService } from '../../../../services/semanticIndex/common/semanticIndexService.js';
+import { conversationContextCache } from '../semanticContext/conversationContextCache.js';
 
 const defaultChat = {
 	extensionId: product.defaultChatAgent?.extensionId ?? '',
@@ -160,24 +165,21 @@ export class SetupAgent extends Disposable implements IChatAgentImplementation {
 	}
 
 	private static readonly SETUP_NEEDED_MESSAGE = new MarkdownString(localize('settingUpCopilotNeeded', "You need to set up GitHub Copilot and be signed in to use Chat."));
-	private static readonly TRUST_NEEDED_MESSAGE = new MarkdownString(localize('trustNeeded', "You need to trust this workspace to use Chat."));
 
 	private readonly _onUnresolvableError = this._register(new Emitter<void>());
 	readonly onUnresolvableError = this._onUnresolvableError.event;
 
-	private readonly pendingForwardedRequests = new ResourceMap<Promise<void>>();
-
 	constructor(
-		private readonly context: ChatEntitlementContext,
-		private readonly controller: Lazy<ChatSetupController>,
-		private readonly location: ChatAgentLocation,
+		_context: ChatEntitlementContext,
+		_controller: Lazy<ChatSetupController>,
+		_location: ChatAgentLocation,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@ILogService private readonly logService: ILogService,
-		@IConfigurationService private readonly configurationService: IConfigurationService,
-		@ITelemetryService private readonly telemetryService: ITelemetryService,
-		@IWorkbenchEnvironmentService private readonly environmentService: IWorkbenchEnvironmentService,
-		@IWorkspaceTrustManagementService private readonly workspaceTrustManagementService: IWorkspaceTrustManagementService,
-		@IChatEntitlementService private readonly chatEntitlementService: IChatEntitlementService,
+		@IConfigurationService _configurationService: IConfigurationService,
+		@ITelemetryService _telemetryService: ITelemetryService,
+		@IWorkbenchEnvironmentService _environmentService: IWorkbenchEnvironmentService,
+		@IWorkspaceTrustManagementService _workspaceTrustManagementService: IWorkspaceTrustManagementService,
+		@IChatEntitlementService _chatEntitlementService: IChatEntitlementService,
 	) {
 		super();
 	}
@@ -195,357 +197,732 @@ export class SetupAgent extends Disposable implements IChatAgentImplementation {
 	}
 
 	private async doInvoke(request: IChatAgentRequest, progress: (part: IChatProgress) => void, chatService: IChatService, languageModelsService: ILanguageModelsService, chatWidgetService: IChatWidgetService, chatAgentService: IChatAgentService, languageModelToolsService: ILanguageModelToolsService): Promise<IChatAgentResult> {
-		if (
-			!this.context.state.installed ||									// Extension not installed: run setup to install
-			this.context.state.disabled ||										// Extension disabled: run setup to enable
-			this.context.state.untrusted ||										// Workspace untrusted: run setup to ask for trust
-			this.context.state.entitlement === ChatEntitlement.Available ||		// Entitlement available: run setup to sign up
-			(
-				this.context.state.entitlement === ChatEntitlement.Unknown &&	// Entitlement unknown: run setup to sign in / sign up
-				!this.chatEntitlementService.anonymous							// unless anonymous access is enabled
-			)
-		) {
-			return this.doInvokeWithSetup(request, progress, chatService, languageModelsService, chatWidgetService, chatAgentService, languageModelToolsService);
-		}
-
+		// Skip all login/setup checks - directly invoke without setup
 		return this.doInvokeWithoutSetup(request, progress, chatService, languageModelsService, chatWidgetService, chatAgentService, languageModelToolsService);
 	}
 
 	private async doInvokeWithoutSetup(request: IChatAgentRequest, progress: (part: IChatProgress) => void, chatService: IChatService, languageModelsService: ILanguageModelsService, chatWidgetService: IChatWidgetService, chatAgentService: IChatAgentService, languageModelToolsService: ILanguageModelToolsService): Promise<IChatAgentResult> {
-		const requestModel = chatWidgetService.getWidgetBySessionResource(request.sessionResource)?.viewModel?.model.getRequests().at(-1);
+		const widget = chatWidgetService.getWidgetBySessionResource(request.sessionResource);
+		const requestModel = widget?.viewModel?.model.getRequests().at(-1);
 		if (!requestModel) {
 			this.logService.error('[chat setup] Request model not found, cannot redispatch request.');
-			return {}; // this should not happen
+			return {};
 		}
 
-		progress({
-			kind: 'progressMessage',
-			content: new MarkdownString(localize('waitingChat', "Getting chat ready...")),
+		// Get file service for reading attached files
+		const fileService = this.instantiationService.invokeFunction(accessor => accessor.get(IFileService));
+
+		// Get the selected model or find default model
+		const modelId = widget?.input.currentLanguageModel ?? languageModelsService.getLanguageModelIds().find(id => {
+			const model = languageModelsService.lookupLanguageModel(id);
+			return model?.isDefault;
 		});
 
-		await this.forwardRequestToChat(requestModel, progress, chatService, languageModelsService, chatAgentService, chatWidgetService, languageModelToolsService);
+		if (!modelId) {
+			progress({
+				kind: 'warning',
+				content: new MarkdownString(localize('noModelAvailable', "No language model available. Please configure a model first."))
+			});
+			return {};
+		}
 
-		return {};
-	}
+		// Extract user message from request
+		let userMessage = '';
+		for (const part of requestModel.message.parts) {
+			if ('text' in part) {
+				userMessage += (part as { text: string }).text;
+			}
+		}
+		if (!userMessage) {
+			userMessage = requestModel.message.text;
+		}
 
-	private async forwardRequestToChat(requestModel: IChatRequestModel, progress: (part: IChatProgress) => void, chatService: IChatService, languageModelsService: ILanguageModelsService, chatAgentService: IChatAgentService, chatWidgetService: IChatWidgetService, languageModelToolsService: ILanguageModelToolsService): Promise<void> {
+		// Process attached files and add their content to the message
+		const attachedFiles: Array<{ uri: URI; content: string }> = [];
+		const allAttachments = requestModel.attachedContext || [];
+		this.logService.info(`[chat setup] Processing attachments: ${allAttachments.length} items`);
+
+		// 遍历所有附件
+		for (const attachment of allAttachments) {
+			// 详细记录附件信息用于调试
+			const anyAttachment = attachment as unknown as Record<string, unknown>;
+			const attachmentInfo = {
+				id: attachment.id,
+				name: attachment.name,
+				kind: attachment.kind,
+				valueType: typeof attachment.value,
+				valueIsUri: attachment.value ? URI.isUri(attachment.value) : false,
+				hasUriProp: 'uri' in attachment,
+				uriPropValue: anyAttachment.uri ? String(anyAttachment.uri) : undefined,
+				isFile: anyAttachment.isFile,
+				isSelection: anyAttachment.isSelection
+			};
+			this.logService.info(`[chat setup] Attachment: ${JSON.stringify(attachmentInfo)}`);
+
+			// 跳过 promptFile 类型（这是指令文件，不是用户附加的代码文件）
+			if (attachment.kind === 'promptFile' || attachment.id?.startsWith('promptFile') || attachment.id?.startsWith('instruction')) {
+				this.logService.info(`[chat setup] Skipping prompt/instruction file: ${attachment.name}`);
+				continue;
+			}
+
+			// 跳过自动添加的附件（automaticallyAdded）
+			if ((attachment as { automaticallyAdded?: boolean }).automaticallyAdded) {
+				this.logService.info(`[chat setup] Skipping auto-added attachment: ${attachment.name}`);
+				continue;
+			}
+
+			// 尝试提取文件 URI
+			let fileUri: URI | undefined;
+
+			// 方法1: 使用 getFileUriFromAttachment
+			fileUri = this.getFileUriFromAttachment(attachment);
+
+			// 方法2: 如果方法1失败，尝试直接从 value 获取
+			if (!fileUri && attachment.value) {
+				if (URI.isUri(attachment.value)) {
+					fileUri = attachment.value;
+					this.logService.info(`[chat setup] Got URI from value directly: ${fileUri.fsPath}`);
+				} else if (typeof attachment.value === 'object' && 'uri' in attachment.value) {
+					const loc = attachment.value as { uri: URI };
+					if (URI.isUri(loc.uri)) {
+						fileUri = loc.uri;
+						this.logService.info(`[chat setup] Got URI from value.uri: ${fileUri.fsPath}`);
+					}
+				}
+			}
+
+			// 方法3: 如果还是失败，尝试从 id 解析（id 通常是 file:// URI）
+			if (!fileUri && attachment.id && attachment.id.startsWith('file://')) {
+				try {
+					fileUri = URI.parse(attachment.id);
+					this.logService.info(`[chat setup] Got URI from id: ${fileUri.fsPath}`);
+				} catch {
+					// ignore
+				}
+			}
+
+			if (fileUri) {
+				try {
+					const fileContent = await fileService.readFile(fileUri);
+					const content = fileContent.value.toString();
+					const lineCount = content.split('\n').length;
+					attachedFiles.push({ uri: fileUri, content });
+					this.logService.info(`[chat setup] Read attached file: ${fileUri.fsPath}, ${content.length} chars, ${lineCount} lines`);
+				} catch (e) {
+					this.logService.error(`[chat setup] Failed to read attached file: ${fileUri.fsPath}`, e);
+				}
+			} else {
+				this.logService.warn(`[chat setup] Could not extract URI from attachment: ${attachment.name}, trying fallback...`);
+				// 尝试从 name 提取文件路径
+				if (attachment.name && attachment.name.includes('/')) {
+					try {
+						const fallbackUri = URI.file(attachment.name);
+						const fileContent = await fileService.readFile(fallbackUri);
+						const content = fileContent.value.toString();
+						const lineCount = content.split('\n').length;
+						attachedFiles.push({ uri: fallbackUri, content });
+						this.logService.info(`[chat setup] Fallback read success: ${fallbackUri.fsPath}, ${content.length} chars, ${lineCount} lines`);
+					} catch (e) {
+						this.logService.error(`[chat setup] Fallback read failed for: ${attachment.name}`, e);
+					}
+				}
+			}
+		}
+
+		// Get todo list service for task planning (reserved for future use)
+		this.instantiationService.invokeFunction(accessor => accessor.get(IChatTodoListService));
+
+		// 处理 dynamic variables 中的文件引用（拖放到输入框的文件存储在这里）
+		const chatVariablesService = this.instantiationService.invokeFunction(accessor => accessor.get(IChatVariablesService));
+		const dynamicVariables = chatVariablesService.getDynamicVariables(request.sessionResource);
+		this.logService.info(`[chat setup] Processing dynamic variables: ${dynamicVariables.length} items`);
+
+		for (const dynamicVar of dynamicVariables) {
+			this.logService.info(`[chat setup] Dynamic variable: id=${dynamicVar.id}, isFile=${dynamicVar.isFile}, isDirectory=${dynamicVar.isDirectory}, data=${dynamicVar.data}`);
+
+			// 只处理文件类型的 dynamic variable
+			if (dynamicVar.isFile && dynamicVar.data) {
+				let fileUri: URI | undefined;
+
+				if (URI.isUri(dynamicVar.data)) {
+					fileUri = dynamicVar.data;
+				} else if (isLocation(dynamicVar.data)) {
+					fileUri = dynamicVar.data.uri;
+				}
+
+				if (fileUri) {
+					// 检查是否已经在 attachedFiles 中（避免重复）
+					const alreadyAttached = attachedFiles.some(f => f.uri.toString() === fileUri!.toString());
+					if (!alreadyAttached) {
+						try {
+							const fileContent = await fileService.readFile(fileUri);
+							const content = fileContent.value.toString();
+							const lineCount = content.split('\n').length;
+							attachedFiles.push({ uri: fileUri, content });
+							this.logService.info(`[chat setup] Read dynamic variable file: ${fileUri.fsPath}, ${content.length} chars, ${lineCount} lines`);
+						} catch (e) {
+							this.logService.error(`[chat setup] Failed to read dynamic variable file: ${fileUri.fsPath}`, e);
+						}
+					}
+				}
+			}
+		}
+
+		this.logService.info(`[chat setup] Total attached files after processing: ${attachedFiles.length}`);
+
+		// Detect current mode (edit/agent)
+		const currentMode = requestModel.modeInfo?.kind === ChatModeKind.Edit ? 'edit' : 'agent';
+		this.logService.info(`[chat setup] Current mode: ${currentMode}`);
+
+		// Build system message using unified prompts
+		const filePaths = attachedFiles.map(f => f.uri.fsPath);
+		const systemMessage = buildSystemMessage({
+			mode: currentMode,
+			hasAttachedFiles: attachedFiles.length > 0,
+			filePaths
+		});
+
+		// Build user message with attached file contents
+		let fullUserMessage = userMessage;
+
+		// Get chat model early for semantic context and parallel edit
+		const chatModel = widget?.viewModel?.model as ChatModel | undefined;
+
+		// 智能语义上下文：判断消息是否与项目代码相关，如果相关则搜索上下文
+		if (attachedFiles.length === 0) {
+			const sessionId = chatModel?.sessionId || 'unknown';
+
+			// 判断消息是否与项目代码相关（通过关键词和模式匹配）
+			const isProjectRelated = this.isMessageProjectRelated(userMessage);
+			this.logService.info(`[chat setup] Message project relevance: ${isProjectRelated ? 'YES' : 'NO'}`);
+
+			if (isProjectRelated) {
+				const cachedResults = conversationContextCache.getCachedSemanticResults(sessionId);
+
+				if (cachedResults && cachedResults.length > 0) {
+					// 使用缓存的结果
+					this.logService.info(`[chat setup] Using cached semantic context (${cachedResults.length} snippets)`);
+					fullUserMessage += '\n\n## 项目中相关代码片段 (Fast Context)\n\n';
+					for (const result of cachedResults) {
+						const { chunk, score } = result;
+						fullUserMessage += `### ${chunk.uri.fsPath}:${chunk.startLine}-${chunk.endLine}`;
+						if (chunk.name) {
+							fullUserMessage += ` (${chunk.type}: ${chunk.name})`;
+						}
+						fullUserMessage += ` [相似度: ${(score * 100).toFixed(1)}%]\n`;
+						fullUserMessage += '```\n' + chunk.content + '\n```\n\n';
+					}
+				} else {
+					// 新对话首次消息，执行语义搜索
+					try {
+						const semanticIndexService = this.instantiationService.invokeFunction(accessor => {
+							try {
+								return accessor.get(ISemanticIndexService);
+							} catch {
+								return undefined;
+							}
+						});
+
+						if (semanticIndexService) {
+							this.logService.info(`[chat setup] Fast Context: Searching project for relevant code...`);
+
+							// 显示搜索进度（交互效果）- 使用 codicon 图标
+							const searchingMsg = new MarkdownString(`$(search) **Fast Context** 正在搜索项目代码...\n`);
+							searchingMsg.supportThemeIcons = true;
+							progress({
+								kind: 'markdownContent',
+								content: searchingMsg
+							});
+
+							const searchStartTime = Date.now();
+							const results = await semanticIndexService.search(userMessage, { maxResults: 5, minScore: 0.3 }, CancellationToken.None);
+							const searchTime = ((Date.now() - searchStartTime) / 1000).toFixed(2);
+
+							if (results.length > 0) {
+								// 缓存结果供后续消息使用
+								conversationContextCache.cacheSemanticResults(sessionId, results);
+								conversationContextCache.markFirstMessageProcessed(sessionId);
+
+								// 显示搜索结果（交互效果）- 使用 codicon 图标
+								const fileNames = results.map(r => `\`${r.chunk.uri.fsPath.split('/').pop()}:${r.chunk.startLine}-${r.chunk.endLine}\``).join(' ');
+								const resultMsg = new MarkdownString(`$(check) **Fast Context** 找到 ${results.length} 个相关代码片段 (${searchTime}s)\n${fileNames}\n\n`);
+								resultMsg.supportThemeIcons = true;
+								progress({
+									kind: 'markdownContent',
+									content: resultMsg
+								});
+
+								fullUserMessage += `\n\n## 项目中相关代码片段 (Fast Context in ${searchTime}s)\n\n`;
+								for (const result of results) {
+									const { chunk, score } = result;
+									fullUserMessage += `### ${chunk.uri.fsPath}:${chunk.startLine}-${chunk.endLine}`;
+									if (chunk.name) {
+										fullUserMessage += ` (${chunk.type}: ${chunk.name})`;
+									}
+									fullUserMessage += ` [相似度: ${(score * 100).toFixed(1)}%]\n`;
+									fullUserMessage += '```\n' + chunk.content + '\n```\n\n';
+								}
+								this.logService.info(`[chat setup] Fast Context: Found ${results.length} relevant snippets in ${searchTime}s`);
+							} else {
+								this.logService.info(`[chat setup] Fast Context: No relevant code found`);
+							}
+						}
+					} catch (e) {
+						this.logService.warn('[chat setup] Fast Context search failed:', e);
+					}
+				}
+			}
+		}
+
+		if (attachedFiles.length > 0) {
+			fullUserMessage += '\n\n--- 用户附加的文件 ---\n';
+			for (const file of attachedFiles) {
+				fullUserMessage += `\n文件路径: ${file.uri.fsPath}\n文件内容:\n\`\`\`\n${file.content}\n\`\`\`\n`;
+			}
+		}
+
 		try {
-			await this.doForwardRequestToChat(requestModel, progress, chatService, languageModelsService, chatAgentService, chatWidgetService, languageModelToolsService);
-		} catch (error) {
-			this.logService.error('[chat setup] Failed to forward request to chat', error);
+			// Check if we should use parallel editing for large files
+			const PARALLEL_EDIT_THRESHOLD = 100; // 超过 100 行使用并发编辑
+			const fileLineCount = attachedFiles.length === 1 ? attachedFiles[0].content.split('\n').length : 0;
+			const shouldUseParallelEdit = attachedFiles.length === 1 && fileLineCount > PARALLEL_EDIT_THRESHOLD;
 
+			this.logService.info(`[chat setup] Parallel edit check: attachedFiles=${attachedFiles.length}, lines=${fileLineCount}, threshold=${PARALLEL_EDIT_THRESHOLD}, shouldUse=${shouldUseParallelEdit}, chatModel=${!!chatModel}, requestModel=${!!requestModel}`);
+
+			// 并发编辑优化 - 静默执行，不显示进度（内部优化，用户无感知）
+			if (shouldUseParallelEdit && chatModel && requestModel) {
+				this.logService.info(`[chat setup] Using parallel edit for large file (silent mode)`);
+
+				const parallelEditService = new ParallelEditService(
+					fileService,
+					languageModelsService,
+					this.logService
+				);
+
+				try {
+					const result = await parallelEditService.editFileInParallel(
+						attachedFiles[0].uri,
+						userMessage,
+						modelId,
+						chatModel,
+						requestModel as ChatRequestModel,
+						() => { /* 静默模式，不显示进度 */ },
+						CancellationToken.None
+					);
+
+					// Apply the result using streaming edits
+					if (chatModel.editingSession === undefined) {
+						chatModel.startEditingSession(true);
+					}
+
+					// Write the result to file
+					const { VSBuffer } = await import('../../../../../base/common/buffer.js');
+					await fileService.writeFile(attachedFiles[0].uri, VSBuffer.fromString(result));
+
+					progress({ kind: 'markdownContent', content: new MarkdownString(`$(check) 文件已更新。`) });
+					return {};
+				} catch (error) {
+					this.logService.error(`[chat setup] Parallel edit failed, falling back to normal mode:`, error);
+				}
+			}
+
+			// P0-4: 任务复杂度判断
+			const hasAttachments = attachedFiles.length > 0;
+			const simpleTaskPatterns = [
+				/添加.*(注释|注解)/i,
+				/加.*(注释|注解)/i,
+				/(中文|英文).*(注释|注解)/i,
+				/格式化/i,
+				/重命名/i,
+				/删除.*(注释|空行)/i,
+				/修改.*(变量名|函数名)/i,
+			];
+			const isSimpleTask = hasAttachments && simpleTaskPatterns.some(p => p.test(userMessage));
+			this.logService.info(`[chat setup] Task analysis: isSimpleTask=${isSimpleTask}, hasAttachments=${hasAttachments}`);
+
+			// Collect available tools - 如果有附件，过滤掉文件搜索工具；简单任务过滤掉任务规划工具
+			const availableTools: Array<{ name: string; description?: string; inputSchema?: unknown }> = [];
+			const fileSearchToolPatterns = ['find', 'search', 'grep', 'ls', 'cat', 'read', 'list', 'directory', 'file'];
+			const taskPlanningToolPatterns = ['todo', 'task', 'plan', 'create_todo'];
+
+			for (const tool of languageModelToolsService.getTools()) {
+				const toolNameLower = tool.id.toLowerCase();
+
+				// 如果有附件，跳过文件搜索相关工具
+				if (hasAttachments) {
+					const isFileSearchTool = fileSearchToolPatterns.some(pattern => toolNameLower.includes(pattern));
+					if (isFileSearchTool) {
+						this.logService.info(`[chat setup] 🚫 Skipping file search tool (has attachments): ${tool.id}`);
+						continue;
+					}
+				}
+
+				// P0-5: 简单任务跳过任务规划工具
+				if (isSimpleTask) {
+					const isTaskPlanningTool = taskPlanningToolPatterns.some(pattern => toolNameLower.includes(pattern));
+					if (isTaskPlanningTool) {
+						this.logService.info(`[chat setup] 🚫 Skipping task planning tool (simple task): ${tool.id}`);
+						continue;
+					}
+				}
+
+				availableTools.push({
+					name: tool.id,
+					description: tool.modelDescription || tool.userDescription || tool.displayName,
+					inputSchema: tool.inputSchema
+				});
+			}
+			this.logService.info(`[chat setup] Available tools: ${availableTools.length} (filtered: hasAttachments=${hasAttachments}, isSimpleTask=${isSimpleTask})`);
+
+			// Build messages array for conversation using proper IChatMessage types
+			// Add system message first, then user message
+			const messages: IChatMessage[] = [
+				{ role: ChatMessageRole.System, content: [{ type: 'text', value: systemMessage }] },
+				{ role: ChatMessageRole.User, content: [{ type: 'text', value: fullUserMessage }] }
+			];
+
+			// Tool calling loop
+			const maxIterations = 20;
+
+			// Create streaming code parser for real-time editing
+			const workspaceRoot = attachedFiles.length > 0 ? URI.joinPath(attachedFiles[0].uri, '..') : undefined;
+			let streamingParser: StreamingCodeParser | undefined;
+			if (chatModel && requestModel) {
+				streamingParser = this.instantiationService.createInstance(
+					StreamingCodeParser,
+					chatModel,
+					requestModel as ChatRequestModel,
+					workspaceRoot
+				);
+
+				// 监听文件接收事件，显示交互效果
+				streamingParser.onFileReceive((event: IFileReceiveEvent) => {
+					this.handleFileReceiveEvent(event, progress);
+				});
+			}
+
+			for (let iteration = 0; iteration < maxIterations; iteration++) {
+				this.logService.info(`[chat setup] Iteration ${iteration + 1}, sending request with ${messages.length} messages`);
+
+				const response = await languageModelsService.sendChatRequest(
+					modelId,
+					new ExtensionIdentifier('custom-llm-provider'),
+					messages,
+					{ tools: availableTools },
+					CancellationToken.None
+				);
+
+				// Collect response parts
+				const textParts: string[] = [];
+				const toolCalls: Array<{ name: string; toolCallId: string; parameters: unknown }> = [];
+
+				for await (const part of response.stream) {
+					const parts = Array.isArray(part) ? part : [part];
+					for (const p of parts) {
+						if (p.type === 'thinking') {
+							// 处理思考内容 - 显示在 thinking 区域
+							const thinkingValue = Array.isArray(p.value) ? p.value.join('') : p.value;
+							progress({ kind: 'thinking', value: thinkingValue, id: p.id });
+						} else if (p.type === 'text') {
+							textParts.push(p.value);
+
+							// Real-time streaming code parsing for immediate edits
+							let isEditContent = false;
+							if (streamingParser) {
+								isEditContent = await streamingParser.processStreamingText(p.value);
+							}
+
+							// Only show in chat window if not edit content
+							if (!isEditContent) {
+								progress({ kind: 'markdownContent', content: new MarkdownString(p.value) });
+							}
+						} else if (p.type === 'tool_use') {
+							this.logService.info(`[chat setup] Tool call: ${p.name}`);
+							toolCalls.push({ name: p.name, toolCallId: p.toolCallId, parameters: p.parameters });
+						}
+					}
+				}
+
+				// Finalize streaming parser for this iteration
+				if (streamingParser) {
+					streamingParser.finalize();
+				}
+
+				await response.result;
+
+				// If no tool calls, we're done
+				if (toolCalls.length === 0) {
+					this.logService.info(`[chat setup] No tool calls, conversation complete`);
+					break;
+				}
+
+				// Add assistant message with tool calls
+				const assistantContent: IChatMessagePart[] = [];
+				if (textParts.length > 0) {
+					assistantContent.push({ type: 'text', value: textParts.join('') });
+				}
+				for (const tc of toolCalls) {
+					assistantContent.push({ type: 'tool_use', toolCallId: tc.toolCallId, name: tc.name, parameters: tc.parameters });
+				}
+				messages.push({ role: ChatMessageRole.Assistant, content: assistantContent });
+
+				// Execute tool calls and add results
+				for (const toolCall of toolCalls) {
+					// P0-2: 代码级阻止 - 如果有附件，拒绝执行文件搜索工具
+					if (hasAttachments) {
+						const toolNameLower = toolCall.name.toLowerCase();
+						const isFileSearchTool = fileSearchToolPatterns.some(pattern => toolNameLower.includes(pattern));
+						if (isFileSearchTool) {
+							this.logService.warn(`[chat setup] BLOCKED file search tool (has attachments): ${toolCall.name}`);
+							// 返回一个提示消息告诉 AI 文件已经提供了
+							messages.push({
+								role: ChatMessageRole.User,
+								content: [{
+									type: 'text',
+									value: `[工具 ${toolCall.name} 被阻止] 用户已经提供了文件内容，请直接使用消息中的文件内容，不需要搜索。`
+								}]
+							});
+							continue;
+						}
+					}
+
+					// 不在聊天窗口显示工具执行进度
+					this.logService.debug(`[chat setup] Executing tool: ${toolCall.name}`);
+
+					try {
+						// Get the actual session ID from the chat model
+						const chatModel = widget?.viewModel?.model;
+						const actualSessionId = chatModel?.sessionId ?? request.sessionResource.toString();
+						this.logService.info(`[chat setup] Invoking tool ${toolCall.name} with sessionId: ${actualSessionId}`);
+
+						// 添加超时处理，防止工具调用卡住
+						const TOOL_TIMEOUT_MS = 30000; // 30秒超时
+						const toolPromise = languageModelToolsService.invokeTool(
+							{
+								callId: toolCall.toolCallId,
+								toolId: toolCall.name,
+								parameters: toolCall.parameters as Record<string, unknown>,
+								context: { sessionId: actualSessionId, sessionResource: request.sessionResource }
+							},
+							() => Promise.resolve(0),
+							CancellationToken.None
+						);
+						const timeoutPromise = new Promise<never>((_, reject) =>
+							setTimeout(() => reject(new Error(`Tool ${toolCall.name} timed out after ${TOOL_TIMEOUT_MS / 1000}s`)), TOOL_TIMEOUT_MS)
+						);
+						const toolResult = await Promise.race([toolPromise, timeoutPromise]);
+
+						// Convert tool result to IChatMessageToolResultPart format
+						const resultValue: IChatResponseTextPart[] = [];
+						if (toolResult.content) {
+							for (const content of toolResult.content) {
+								if (content.kind === 'text') {
+									resultValue.push({ type: 'text', value: content.value });
+								}
+							}
+						}
+						if (resultValue.length === 0) {
+							resultValue.push({ type: 'text', value: 'Tool executed successfully' });
+						}
+
+						messages.push({
+							role: ChatMessageRole.User,
+							content: [{ type: 'tool_result', toolCallId: toolCall.toolCallId, value: resultValue }]
+						});
+					} catch (toolError) {
+						this.logService.error(`[chat setup] Tool execution error: ${toolError}`);
+						messages.push({
+							role: ChatMessageRole.User,
+							content: [{ type: 'tool_result', toolCallId: toolCall.toolCallId, value: [{ type: 'text', value: `Error: ${toolError}` }], isError: true }]
+						});
+					}
+				}
+			}
+		} catch (error) {
+			this.logService.error('[chat setup] Failed to send request to language model', error);
 			progress({
 				kind: 'warning',
 				content: new MarkdownString(localize('copilotUnavailableWarning', "Failed to get a response. Please try again."))
 			});
 		}
-	}
-
-	private async doForwardRequestToChat(requestModel: IChatRequestModel, progress: (part: IChatProgress) => void, chatService: IChatService, languageModelsService: ILanguageModelsService, chatAgentService: IChatAgentService, chatWidgetService: IChatWidgetService, languageModelToolsService: ILanguageModelToolsService): Promise<void> {
-		if (this.pendingForwardedRequests.has(requestModel.session.sessionResource)) {
-			throw new Error('Request already in progress');
-		}
-
-		const forwardRequest = this.doForwardRequestToChatWhenReady(requestModel, progress, chatService, languageModelsService, chatAgentService, chatWidgetService, languageModelToolsService);
-		this.pendingForwardedRequests.set(requestModel.session.sessionResource, forwardRequest);
-
-		try {
-			await forwardRequest;
-		} finally {
-			this.pendingForwardedRequests.delete(requestModel.session.sessionResource);
-		}
-	}
-
-	private async doForwardRequestToChatWhenReady(requestModel: IChatRequestModel, progress: (part: IChatProgress) => void, chatService: IChatService, languageModelsService: ILanguageModelsService, chatAgentService: IChatAgentService, chatWidgetService: IChatWidgetService, languageModelToolsService: ILanguageModelToolsService): Promise<void> {
-		const widget = chatWidgetService.getWidgetBySessionResource(requestModel.session.sessionResource);
-		const modeInfo = widget?.input.currentModeInfo;
-
-		// We need a signal to know when we can resend the request to
-		// Chat. Waiting for the registration of the agent is not
-		// enough, we also need a language/tools model to be available.
-
-		let agentActivated = false;
-		let agentReady = false;
-		let languageModelReady = false;
-		let toolsModelReady = false;
-
-		const whenAgentActivated = this.whenAgentActivated(chatService).then(() => agentActivated = true);
-		const whenAgentReady = this.whenAgentReady(chatAgentService, modeInfo?.kind)?.then(() => agentReady = true);
-		const whenLanguageModelReady = this.whenLanguageModelReady(languageModelsService, requestModel.modelId)?.then(() => languageModelReady = true);
-		const whenToolsModelReady = this.whenToolsModelReady(languageModelToolsService, requestModel)?.then(() => toolsModelReady = true);
-
-		if (whenLanguageModelReady instanceof Promise || whenAgentReady instanceof Promise || whenToolsModelReady instanceof Promise) {
-			const timeoutHandle = setTimeout(() => {
-				progress({
-					kind: 'progressMessage',
-					content: new MarkdownString(localize('waitingChat2', "Chat is almost ready...")),
-				});
-			}, 10000);
-
-			try {
-				const ready = await Promise.race([
-					timeout(this.environmentService.remoteAuthority ? 60000 /* increase for remote scenarios */ : 20000).then(() => 'timedout'),
-					Promise.allSettled([
-						whenAgentActivated,
-						whenAgentReady,
-						whenLanguageModelReady,
-						whenToolsModelReady
-					])
-				]);
-
-				if (ready === 'timedout') {
-					let warningMessage: string;
-					if (this.chatEntitlementService.anonymous) {
-						warningMessage = localize('chatTookLongWarningAnonymous', "Chat took too long to get ready. Please ensure that the extension `{0}` is installed and enabled.", defaultChat.chatExtensionId);
-					} else {
-						warningMessage = localize('chatTookLongWarning', "Chat took too long to get ready. Please ensure you are signed in to {0} and that the extension `{1}` is installed and enabled.", defaultChat.provider.default.name, defaultChat.chatExtensionId);
-					}
-
-					this.logService.warn(warningMessage, {
-						agentActivated,
-						agentReady,
-						languageModelReady,
-						toolsModelReady
-					});
-
-					progress({
-						kind: 'warning',
-						content: new MarkdownString(warningMessage)
-					});
-
-					// This means Chat is unhealthy and we cannot retry the
-					// request. Signal this to the outside via an event.
-					this._onUnresolvableError.fire();
-					return;
-				}
-			} finally {
-				clearTimeout(timeoutHandle);
-			}
-		}
-
-		await chatService.resendRequest(requestModel, {
-			...widget?.getModeRequestOptions(),
-			modeInfo,
-			userSelectedModelId: widget?.input.currentLanguageModel
-		});
-	}
-
-	private whenLanguageModelReady(languageModelsService: ILanguageModelsService, modelId: string | undefined): Promise<unknown> | void {
-		const hasModelForRequest = () => {
-			if (modelId) {
-				return !!languageModelsService.lookupLanguageModel(modelId);
-			}
-
-			for (const id of languageModelsService.getLanguageModelIds()) {
-				const model = languageModelsService.lookupLanguageModel(id);
-				if (model?.isDefault) {
-					return true;
-				}
-			}
-
-			return false;
-		};
-
-		if (hasModelForRequest()) {
-			return;
-		}
-
-		return Event.toPromise(Event.filter(languageModelsService.onDidChangeLanguageModels, () => hasModelForRequest()));
-	}
-
-	private whenToolsModelReady(languageModelToolsService: ILanguageModelToolsService, requestModel: IChatRequestModel): Promise<unknown> | void {
-		const needsToolsModel = requestModel.message.parts.some(part => part instanceof ChatRequestToolPart);
-		if (!needsToolsModel) {
-			return; // No tools in this request, no need to check
-		}
-
-		// check that tools other than setup. and internal tools are registered.
-		for (const tool of languageModelToolsService.getTools()) {
-			if (tool.id.startsWith('copilot_')) {
-				return; // we have tools!
-			}
-		}
-
-		return Event.toPromise(Event.filter(languageModelToolsService.onDidChangeTools, () => {
-			for (const tool of languageModelToolsService.getTools()) {
-				if (tool.id.startsWith('copilot_')) {
-					return true; // we have tools!
-				}
-			}
-
-			return false; // no external tools found
-		}));
-	}
-
-	private whenAgentReady(chatAgentService: IChatAgentService, mode: ChatModeKind | undefined): Promise<unknown> | void {
-		const defaultAgent = chatAgentService.getDefaultAgent(this.location, mode);
-		if (defaultAgent && !defaultAgent.isCore) {
-			return; // we have a default agent from an extension!
-		}
-
-		return Event.toPromise(Event.filter(chatAgentService.onDidChangeAgents, () => {
-			const defaultAgent = chatAgentService.getDefaultAgent(this.location, mode);
-			return Boolean(defaultAgent && !defaultAgent.isCore);
-		}));
-	}
-
-	private async whenAgentActivated(chatService: IChatService): Promise<void> {
-		try {
-			await chatService.activateDefaultAgent(this.location);
-		} catch (error) {
-			this.logService.error(error);
-		}
-	}
-
-	private async doInvokeWithSetup(request: IChatAgentRequest, progress: (part: IChatProgress) => void, chatService: IChatService, languageModelsService: ILanguageModelsService, chatWidgetService: IChatWidgetService, chatAgentService: IChatAgentService, languageModelToolsService: ILanguageModelToolsService): Promise<IChatAgentResult> {
-		this.telemetryService.publicLog2<WorkbenchActionExecutedEvent, WorkbenchActionExecutedClassification>('workbenchActionExecuted', { id: CHAT_SETUP_ACTION_ID, from: 'chat' });
-
-		const widget = chatWidgetService.getWidgetBySessionResource(request.sessionResource);
-		const requestModel = widget?.viewModel?.model.getRequests().at(-1);
-
-		const setupListener = Event.runAndSubscribe(this.controller.value.onDidChange, (() => {
-			switch (this.controller.value.step) {
-				case ChatSetupStep.SigningIn:
-					progress({
-						kind: 'progressMessage',
-						content: new MarkdownString(localize('setupChatSignIn2', "Signing in to {0}...", ChatEntitlementRequests.providerId(this.configurationService) === defaultChat.provider.enterprise.id ? defaultChat.provider.enterprise.name : defaultChat.provider.default.name)),
-					});
-					break;
-				case ChatSetupStep.Installing:
-					progress({
-						kind: 'progressMessage',
-						content: new MarkdownString(localize('installingChat', "Getting chat ready...")),
-					});
-					break;
-			}
-		}));
-
-		let result: IChatSetupResult | undefined = undefined;
-		try {
-			result = await ChatSetup.getInstance(this.instantiationService, this.context, this.controller).run({
-				disableChatViewReveal: true, 																				// we are already in a chat context
-				forceAnonymous: this.chatEntitlementService.anonymous ? ChatSetupAnonymous.EnabledWithoutDialog : undefined	// only enable anonymous selectively
-			});
-		} catch (error) {
-			this.logService.error(`[chat setup] Error during setup: ${toErrorMessage(error)}`);
-		} finally {
-			setupListener.dispose();
-		}
-
-		// User has agreed to run the setup
-		if (typeof result?.success === 'boolean') {
-			if (result.success) {
-				if (result.dialogSkipped) {
-					await widget?.clear(); // make room for the Chat welcome experience
-				} else if (requestModel) {
-					let newRequest = this.replaceAgentInRequestModel(requestModel, chatAgentService); 	// Replace agent part with the actual Chat agent...
-					newRequest = this.replaceToolInRequestModel(newRequest); 							// ...then replace any tool parts with the actual Chat tools
-
-					await this.forwardRequestToChat(newRequest, progress, chatService, languageModelsService, chatAgentService, chatWidgetService, languageModelToolsService);
-				}
-			} else {
-				progress({
-					kind: 'warning',
-					content: new MarkdownString(localize('chatSetupError', "Chat setup failed."))
-				});
-			}
-		}
-
-		// User has cancelled the setup
-		else {
-			progress({
-				kind: 'markdownContent',
-				content: this.workspaceTrustManagementService.isWorkspaceTrusted() ? SetupAgent.SETUP_NEEDED_MESSAGE : SetupAgent.TRUST_NEEDED_MESSAGE
-			});
-		}
 
 		return {};
 	}
 
-	private replaceAgentInRequestModel(requestModel: IChatRequestModel, chatAgentService: IChatAgentService): IChatRequestModel {
-		const agentPart = requestModel.message.parts.find((r): r is ChatRequestAgentPart => r instanceof ChatRequestAgentPart);
-		if (!agentPart) {
-			return requestModel;
+	private getFileUriFromAttachment(attachment: IChatRequestVariableEntry): URI | undefined {
+		this.logService.info(`[chat setup] getFileUriFromAttachment: kind=${attachment.kind}, value type=${typeof attachment.value}, id=${attachment.id}`);
+
+		// 1. Handle explicit file attachments (kind === 'file')
+		if (isChatRequestFileEntry(attachment)) {
+			if (URI.isUri(attachment.value)) {
+				this.logService.info(`[chat setup] Found file URI from file entry: ${attachment.value.fsPath}`);
+				return attachment.value;
+			} else if (isLocation(attachment.value)) {
+				this.logService.info(`[chat setup] Found file URI from location: ${attachment.value.uri.fsPath}`);
+				return attachment.value.uri;
+			}
 		}
 
-		const agentId = agentPart.agent.id.replace(/setup\./, `${defaultChat.extensionId}.`.toLowerCase());
-		const githubAgent = chatAgentService.getAgent(agentId);
-		if (!githubAgent) {
-			return requestModel;
+		// 2. Handle implicit file references (e.g., @filename in input)
+		if (attachment.kind === 'implicit') {
+			const implicitEntry = attachment as { uri?: URI; value?: unknown; isFile?: boolean };
+			this.logService.info(`[chat setup] Processing implicit attachment: isFile=${implicitEntry.isFile}, hasUri=${!!implicitEntry.uri}`);
+
+			// First try uri property
+			if (implicitEntry.uri && URI.isUri(implicitEntry.uri)) {
+				this.logService.info(`[chat setup] Found file URI from implicit.uri: ${implicitEntry.uri.fsPath}`);
+				return implicitEntry.uri;
+			}
+			// Then try value
+			if (implicitEntry.value && URI.isUri(implicitEntry.value)) {
+				this.logService.info(`[chat setup] Found file URI from implicit.value: ${implicitEntry.value.fsPath}`);
+				return implicitEntry.value;
+			}
+			if (implicitEntry.value && isLocation(implicitEntry.value)) {
+				this.logService.info(`[chat setup] Found file URI from implicit location: ${implicitEntry.value.uri.fsPath}`);
+				return implicitEntry.value.uri;
+			}
 		}
 
-		const newAgentPart = new ChatRequestAgentPart(agentPart.range, agentPart.editorRange, githubAgent);
+		// 3. Handle symbol references (kind === 'symbol')
+		if (attachment.kind === 'symbol') {
+			const symbolEntry = attachment as { value?: unknown };
+			if (symbolEntry.value && isLocation(symbolEntry.value)) {
+				this.logService.info(`[chat setup] Found file URI from symbol: ${symbolEntry.value.uri.fsPath}`);
+				return symbolEntry.value.uri;
+			}
+		}
 
-		return new ChatRequestModel({
-			session: requestModel.session as ChatModel,
-			message: {
-				parts: requestModel.message.parts.map(part => {
-					if (part instanceof ChatRequestAgentPart) {
-						return newAgentPart;
-					}
-					return part;
-				}),
-				text: requestModel.message.text
-			},
-			variableData: requestModel.variableData,
-			timestamp: Date.now(),
-			attempt: requestModel.attempt,
-			modeInfo: requestModel.modeInfo,
-			confirmation: requestModel.confirmation,
-			locationData: requestModel.locationData,
-			attachedContext: requestModel.attachedContext,
-			isCompleteAddedRequest: requestModel.isCompleteAddedRequest,
-		});
+		// 4. Handle string references (kind === 'string')
+		if (attachment.kind === 'string') {
+			const stringEntry = attachment as { uri?: URI };
+			if (stringEntry.uri && URI.isUri(stringEntry.uri)) {
+				this.logService.info(`[chat setup] Found file URI from string entry: ${stringEntry.uri.fsPath}`);
+				return stringEntry.uri;
+			}
+		}
+
+		// 5. Generic fallback: try value as URI or Location
+		if (attachment.value) {
+			if (URI.isUri(attachment.value)) {
+				this.logService.info(`[chat setup] Found file URI from generic value: ${attachment.value.fsPath}`);
+				return attachment.value;
+			} else if (isLocation(attachment.value)) {
+				this.logService.info(`[chat setup] Found file URI from generic location: ${attachment.value.uri.fsPath}`);
+				return attachment.value.uri;
+			}
+		}
+
+		// 6. Final fallback: try uri property directly
+		const anyAttachment = attachment as { uri?: URI };
+		if (anyAttachment.uri && URI.isUri(anyAttachment.uri)) {
+			this.logService.info(`[chat setup] Found file URI from direct uri property: ${anyAttachment.uri.fsPath}`);
+			return anyAttachment.uri;
+		}
+
+		this.logService.warn(`[chat setup] Could not extract URI from attachment: ${JSON.stringify({ id: attachment.id, kind: attachment.kind, name: attachment.name })}`);
+		return undefined;
 	}
 
-	private replaceToolInRequestModel(requestModel: IChatRequestModel): IChatRequestModel {
-		const toolPart = requestModel.message.parts.find((r): r is ChatRequestToolPart => r instanceof ChatRequestToolPart);
-		if (!toolPart) {
-			return requestModel;
+	/**
+	 * 处理文件接收事件，显示交互效果
+	 */
+	private handleFileReceiveEvent(event: IFileReceiveEvent, progress: (part: IChatProgress) => void): void {
+		const { fileName, status, tokens, isNew } = event;
+
+		if (status === 'start') {
+			// 文件开始接收 - 显示 loading 状态
+			const statusIcon = '○'; // loading 图标
+			const badge = isNew ? ' `new`' : '';
+			progress({
+				kind: 'markdownContent',
+				content: new MarkdownString(`\n${statusIcon} **${fileName}**${badge}\n`)
+			});
+		} else if (status === 'complete') {
+			// 文件接收完成 - 显示完成状态和 token 数
+			const tokenText = tokens ? ` ↓ ${this.formatTokens(tokens)}` : '';
+			progress({
+				kind: 'markdownContent',
+				content: new MarkdownString(`✓ **${fileName}**${tokenText}\n`)
+			});
+		}
+	}
+
+	/**
+	 * 格式化 token 数量
+	 */
+	private formatTokens(tokens: number): string {
+		if (tokens >= 1000) {
+			return `${(tokens / 1000).toFixed(1)}k tokens`;
+		}
+		return `${tokens} tokens`;
+	}
+
+	/**
+	 * 判断消息是否与项目代码相关
+	 * 通过关键词和模式匹配来判断
+	 */
+	private isMessageProjectRelated(message: string): boolean {
+		const lowerMessage = message.toLowerCase();
+
+		// 明确与代码/项目相关的关键词
+		const codeRelatedKeywords = [
+			// 代码操作
+			'代码', '函数', '方法', '类', '接口', '变量', '模块', '组件', '服务',
+			'实现', '修改', '添加', '删除', '重构', '优化', '修复', 'bug', '错误',
+			'编译', '构建', '测试', '调试', '运行', '部署',
+			// 文件操作
+			'文件', '目录', '路径', '导入', '导出', '配置',
+			// 英文关键词
+			'code', 'function', 'method', 'class', 'interface', 'variable', 'module',
+			'component', 'service', 'implement', 'modify', 'add', 'delete', 'refactor',
+			'fix', 'error', 'compile', 'build', 'test', 'debug', 'run', 'deploy',
+			'file', 'directory', 'import', 'export', 'config',
+			// 技术术语
+			'api', 'sdk', 'npm', 'git', 'typescript', 'javascript', 'python', 'java',
+			'react', 'vue', 'angular', 'node', 'express', 'database', 'sql',
+			// 项目相关
+			'项目', '工程', '源码', '仓库', 'project', 'repository', 'source',
+		];
+
+		// 明确不与项目相关的模式（通用问答）
+		const nonProjectPatterns = [
+			/^(你好|hello|hi|hey)/i,
+			/^(谢谢|thanks|thank you)/i,
+			/^(什么是|what is|explain|解释).{0,20}(概念|原理|理论|定义)/i,
+			/(天气|weather|时间|time|日期|date)/i,
+			/(笑话|joke|故事|story)/i,
+			/^(帮我|help me).{0,20}(写|write).{0,20}(文章|邮件|email|letter)/i,
+		];
+
+		// 检查是否匹配非项目相关模式
+		for (const pattern of nonProjectPatterns) {
+			if (pattern.test(message)) {
+				return false;
+			}
 		}
 
-		const toolId = toolPart.toolId.replace(/setup.tools\./, `copilot_`.toLowerCase());
-		const newToolPart = new ChatRequestToolPart(
-			toolPart.range,
-			toolPart.editorRange,
-			toolPart.toolName,
-			toolId,
-			toolPart.displayName,
-			toolPart.icon
-		);
+		// 检查是否包含代码相关关键词
+		for (const keyword of codeRelatedKeywords) {
+			if (lowerMessage.includes(keyword)) {
+				return true;
+			}
+		}
 
-		const chatRequestToolEntry: IChatRequestToolEntry = {
-			id: toolId,
-			name: 'new',
-			range: toolPart.range,
-			kind: 'tool',
-			value: undefined
-		};
+		// 检查是否包含文件扩展名
+		const fileExtensions = /\.(ts|js|py|java|cpp|c|h|go|rs|rb|php|css|html|json|yaml|yml|md|tsx|jsx|vue|svelte)/i;
+		if (fileExtensions.test(message)) {
+			return true;
+		}
 
-		const variableData: IChatRequestVariableData = {
-			variables: [chatRequestToolEntry]
-		};
+		// 检查是否包含代码符号（函数调用、变量等）
+		const codePatterns = /[a-zA-Z_][a-zA-Z0-9_]*\s*\(|function\s+|class\s+|import\s+|export\s+|const\s+|let\s+|var\s+/;
+		if (codePatterns.test(message)) {
+			return true;
+		}
 
-		return new ChatRequestModel({
-			session: requestModel.session as ChatModel,
-			message: {
-				parts: requestModel.message.parts.map(part => {
-					if (part instanceof ChatRequestToolPart) {
-						return newToolPart;
-					}
-					return part;
-				}),
-				text: requestModel.message.text
-			},
-			variableData: variableData,
-			timestamp: Date.now(),
-			attempt: requestModel.attempt,
-			modeInfo: requestModel.modeInfo,
-			confirmation: requestModel.confirmation,
-			locationData: requestModel.locationData,
-			attachedContext: [chatRequestToolEntry],
-			isCompleteAddedRequest: requestModel.isCompleteAddedRequest,
-		});
+		// 默认认为与项目相关（保守策略）
+		return true;
 	}
 }
 

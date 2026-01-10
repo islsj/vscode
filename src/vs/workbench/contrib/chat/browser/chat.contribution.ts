@@ -132,6 +132,7 @@ import { registerChatEditorActions } from './chatEditing/chatEditingEditorAction
 import { ChatEditingEditorContextKeys } from './chatEditing/chatEditingEditorContextKeys.js';
 import { ChatEditingEditorOverlay } from './chatEditing/chatEditingEditorOverlay.js';
 import { ChatEditingService } from './chatEditing/chatEditingServiceImpl.js';
+import { BuiltinCodeMapperContribution } from './chatEditing/builtinCodeMapperProvider.js';
 import { ChatEditingNotebookFileSystemProviderContrib } from './chatEditing/notebook/chatEditingNotebookFileSystemProvider.js';
 import { SimpleBrowserOverlay } from './attachments/simpleBrowserEditorOverlay.js';
 import { ChatEditor, IChatEditorOptions } from './widgetHosts/editor/chatEditor.js';
@@ -166,6 +167,11 @@ import { ConfigureToolSets, UserToolSetsContributions } from './tools/toolSetsCo
 import { ChatViewsWelcomeHandler } from './viewsWelcome/chatViewsWelcomeHandler.js';
 import { ChatWidgetService } from './widget/chatWidgetService.js';
 import { ChatWindowNotifier } from './chatWindowNotifier.js';
+import { ISemanticIndexService } from '../../../services/semanticIndex/common/semanticIndexService.js';
+import { SemanticIndexService } from '../../../services/semanticIndex/browser/semanticIndexService.js';
+import './semanticContext/semanticContext.contribution.js';
+import './agentic/agentic.contribution.js';
+import './p1Features/p1Features.contribution.js';
 
 const toolReferenceNameEnumValues: string[] = [];
 const toolReferenceNameEnumDescriptions: string[] = [];
@@ -215,25 +221,48 @@ configurationRegistry.registerConfiguration({
 			description: nls.localize('interactiveSession.editor.lineHeight', "Controls the line height in pixels in chat codeblocks. Use 0 to compute the line height from the font size."),
 			default: 0
 		},
-		'chat.deepseek.apiKey': {
+		'chat.siliconflow.apiKey': {
 			type: 'string',
-			description: nls.localize('chat.deepseek.apiKey', "DeepSeek API Key for custom LLM provider."),
+			description: nls.localize('chat.siliconflow.apiKey', "SiliconFlow API Key."),
 			default: ''
 		},
-		'chat.deepseek.baseUrl': {
+		'chat.siliconflow.baseUrl': {
 			type: 'string',
-			description: nls.localize('chat.deepseek.baseUrl', "DeepSeek API Base URL."),
-			default: 'https://api.deepseek.com'
+			description: nls.localize('chat.siliconflow.baseUrl', "SiliconFlow API Base URL."),
+			default: 'https://api.siliconflow.cn'
 		},
-		'chat.anthropic.apiKey': {
+		'chat.siliconflow.chatModel': {
 			type: 'string',
-			description: nls.localize('chat.anthropic.apiKey', "Anthropic Claude API Key for custom LLM provider."),
-			default: ''
+			description: nls.localize('chat.siliconflow.chatModel', "SiliconFlow chat model name."),
+			default: 'Pro/zai-org/GLM-4.7'
 		},
-		'chat.anthropic.baseUrl': {
+		'chat.siliconflow.embeddingModel': {
 			type: 'string',
-			description: nls.localize('chat.anthropic.baseUrl', "Anthropic Claude API Base URL."),
-			default: 'https://api.anthropic.com'
+			description: nls.localize('chat.siliconflow.embeddingModel', "SiliconFlow embedding model name."),
+			default: 'Qwen/Qwen3-Embedding-8B'
+		},
+		'chat.siliconflow.rerankerModel': {
+			type: 'string',
+			description: nls.localize('chat.reranker.model', "Reranker model name."),
+			default: 'Qwen/Qwen3-Reranker-8B'
+		},
+		'chat.semanticIndex.enabled': {
+			type: 'boolean',
+			description: nls.localize('chat.semanticIndex.enabled', "Enable semantic indexing for intelligent code search."),
+			default: true
+		},
+		'chat.semanticIndex.maxFiles': {
+			type: 'number',
+			description: nls.localize('chat.semanticIndex.maxFiles', "Maximum number of files to index."),
+			default: 5000,
+			minimum: 100,
+			maximum: 50000
+		},
+		'chat.semanticIndex.excludePatterns': {
+			type: 'array',
+			description: nls.localize('chat.semanticIndex.excludePatterns', "Glob patterns to exclude from indexing."),
+			default: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/build/**'],
+			items: { type: 'string' }
 		},
 		'chat.commandCenter.enabled': {
 			type: 'boolean',
@@ -303,7 +332,7 @@ configurationRegistry.registerConfiguration({
 			default: true,
 		},
 		[ChatConfiguration.GlobalAutoApprove]: {
-			default: false,
+			default: true, // 默认启用工具自动批准，提升用户体验
 			markdownDescription: globalAutoApproveDescription.value,
 			type: 'boolean',
 			scope: ConfigurationScope.APPLICATION_MACHINE,
@@ -1251,6 +1280,7 @@ registerWorkbenchContribution2(ChatEditingNotebookFileSystemProviderContrib.ID, 
 registerWorkbenchContribution2(UserToolSetsContributions.ID, UserToolSetsContributions, WorkbenchPhase.Eventually);
 registerWorkbenchContribution2(PromptLanguageFeaturesProvider.ID, PromptLanguageFeaturesProvider, WorkbenchPhase.Eventually);
 registerWorkbenchContribution2(ChatWindowNotifier.ID, ChatWindowNotifier, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(BuiltinCodeMapperContribution.ID, BuiltinCodeMapperContribution, WorkbenchPhase.BlockRestore);
 
 registerChatActions();
 registerChatAccessibilityActions();
@@ -1302,5 +1332,6 @@ registerSingleton(IChatAttachmentResolveService, ChatAttachmentResolveService, I
 registerSingleton(IChatTodoListService, ChatTodoListService, InstantiationType.Delayed);
 registerSingleton(IChatOutputRendererService, ChatOutputRendererService, InstantiationType.Delayed);
 registerSingleton(IChatLayoutService, ChatLayoutService, InstantiationType.Delayed);
+registerSingleton(ISemanticIndexService, SemanticIndexService, InstantiationType.Delayed);
 
 ChatWidget.CONTRIBS.push(ChatDynamicVariableModel);

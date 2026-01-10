@@ -147,11 +147,12 @@ export class GlobalCompositeBar extends Disposable {
 	}
 
 	private get accountsVisibilityPreference(): boolean {
-		return isAccountsActionVisible(this.storageService);
+		// Always hide accounts icon - no login required
+		return false;
 	}
 
 	private set accountsVisibilityPreference(value: boolean) {
-		setAccountsActionVisible(this.storageService, value);
+		// Disabled - accounts icon always hidden
 	}
 }
 
@@ -742,7 +743,7 @@ function simpleActivityContextMenuActions(storageService: IStorageService, isAcc
 }
 
 export function isAccountsActionVisible(storageService: IStorageService): boolean {
-	return storageService.getBoolean(AccountsActivityActionViewItem.ACCOUNTS_VISIBILITY_PREFERENCE_KEY, StorageScope.PROFILE, true);
+	return false;
 }
 
 function setAccountsActionVisible(storageService: IStorageService, visible: boolean) {

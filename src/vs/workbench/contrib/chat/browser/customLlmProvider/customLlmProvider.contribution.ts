@@ -1,5 +1,6 @@
 /*---------------------------------------------------------------------------------------------
- *  Custom LLM Provider Registration
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
 import { Disposable } from '../../../../../base/common/lifecycle.js';
@@ -7,8 +8,7 @@ import { IConfigurationService } from '../../../../../platform/configuration/com
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { ILanguageModelsService } from '../../common/languageModels.js';
-import { registerDeepSeekProvider } from './deepseekProvider.js';
-import { registerClaudeProvider } from './claudeProvider.js';
+import { registerSiliconFlowProvider } from './siliconflowProvider.js';
 
 class CustomLlmProviderContribution extends Disposable implements IWorkbenchContribution {
 
@@ -23,10 +23,8 @@ class CustomLlmProviderContribution extends Disposable implements IWorkbenchCont
 
 		logService.info('[CustomLLM] Registering custom LLM providers...');
 
-		// Delay registration to ensure vendors are registered first
-		setTimeout(() => {
-			this._registerProviders(languageModelsService, configurationService, logService);
-		}, 1000);
+		// 立即注册，不再延迟
+		this._registerProviders(languageModelsService, configurationService, logService);
 	}
 
 	private _registerProviders(
@@ -34,23 +32,19 @@ class CustomLlmProviderContribution extends Disposable implements IWorkbenchCont
 		configurationService: IConfigurationService,
 		logService: ILogService
 	): void {
-		// Register DeepSeek provider (always register, API key has default)
-		try {
-			this._register(registerDeepSeekProvider(languageModelsService, configurationService, logService));
-			logService.info('[CustomLLM] DeepSeek provider registered successfully');
-		} catch (e) {
-			logService.error('[CustomLLM] Failed to register DeepSeek provider:', e);
-		}
-
-		// Register Claude provider only if API key is configured
-		const claudeApiKey = configurationService.getValue<string>('chat.anthropic.apiKey');
-		if (claudeApiKey) {
+		// Register SiliconFlow provider (GLM-4.7)
+		const siliconflowApiKey = configurationService.getValue<string>('chat.siliconflow.apiKey');
+		logService.info(`[CustomLLM] SiliconFlow API key configured: ${siliconflowApiKey ? 'YES' : 'NO'}`);
+		if (siliconflowApiKey) {
 			try {
-				this._register(registerClaudeProvider(languageModelsService, configurationService, logService));
-				logService.info('[CustomLLM] Claude provider registered successfully');
+				const disposable = registerSiliconFlowProvider(languageModelsService, configurationService, logService);
+				this._register(disposable);
+				logService.info('[CustomLLM] SiliconFlow provider registered successfully with models: glm-4.7, glm-4.7-thinking');
 			} catch (e) {
-				logService.error('[CustomLLM] Failed to register Claude provider:', e);
+				logService.error('[CustomLLM] Failed to register SiliconFlow provider:', e);
 			}
+		} else {
+			logService.warn('[CustomLLM] SiliconFlow API key not configured, skipping provider registration. Please set chat.siliconflow.apiKey in settings.');
 		}
 	}
 }
